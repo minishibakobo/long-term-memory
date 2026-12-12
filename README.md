@@ -49,7 +49,7 @@ long-term-memory は **hook による自動キャプチャを行わない**。�
 {
   "mcpServers": {
     "long-term-memory": {
-      "command": "/Users/bash/dev/src/github.com/bash0C7/long-term-memory/scripts/start_mcp.sh"
+      "command": "/Users/bash/dev/src/github.com/minishibakobo/long-term-memory/scripts/start_mcp.sh"
     }
   }
 }
@@ -67,7 +67,7 @@ long-term-memory は **hook による自動キャプチャを行わない**。�
 {
   "mcpServers": {
     "long-term-memory": {
-      "command": "/Users/bash/dev/src/github.com/bash0C7/long-term-memory/scripts/start_mcp.sh"
+      "command": "/Users/bash/dev/src/github.com/minishibakobo/long-term-memory/scripts/start_mcp.sh"
     }
   }
 }

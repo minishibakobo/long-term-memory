@@ -11,7 +11,7 @@ description: ディレクトリ（Obsidian vault・コードリポジトリ等�
 ## 基本コマンド
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 bundle exec ruby scripts/ingest_directory.rb /path/to/directory \
   --source obsidian \
   --project my-vault

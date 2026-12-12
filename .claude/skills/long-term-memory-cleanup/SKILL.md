@@ -10,7 +10,7 @@ description: 不要な記憶の特定と削除。古い・重複・低品質な�
 ## 0. 作業前にバックアップ
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 cp db/memory.db db/memory_backup_$(date +%Y%m%d_%H%M%S).db
 ```
 

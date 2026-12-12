@@ -17,7 +17,7 @@ description: 埋め込みモデル変更後に全レコードのベクトルを�
 ## 通常の再構築（次元数が同じ場合）
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 bundle exec ruby scripts/rebuild_embeddings.rb
 ```
 

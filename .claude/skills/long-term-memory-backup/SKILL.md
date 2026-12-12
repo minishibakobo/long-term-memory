@@ -10,7 +10,7 @@ description: 長期記憶 DB のバックアップ・リストア・古いバッ
 ## バックアップ作成
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 cp db/memory.db db/memory_backup_$(date +%Y%m%d_%H%M%S).db
 echo "バックアップ完了: db/memory_backup_$(date +%Y%m%d_%H%M%S).db"
 ```
