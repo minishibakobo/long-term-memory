@@ -10,7 +10,7 @@ FTS5 全文検索 + ベクトル検索を RRF で融合し、時間減衰スコ�
 ## 基本検索
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 bundle exec ruby -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')

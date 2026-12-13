@@ -11,7 +11,7 @@ description: 長期記憶 DB を iCloud Drive へ NDJSON dump する
 ## dump 実行
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 bundle exec ruby scripts/dump_memories.rb
 ```
 

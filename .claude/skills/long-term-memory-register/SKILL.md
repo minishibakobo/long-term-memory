@@ -12,7 +12,7 @@ long-term-memory は **hook を登録しない方針**（保存は MCP ツール
 ## Step 1: gems インストール
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 bundle install
 ```
 
@@ -26,7 +26,7 @@ bundle exec ruby test/test_memory_store.rb 2>/dev/null
 
 ```bash
 DESKTOP_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
-LTM="/Users/bash/dev/src/github.com/bash0C7/long-term-memory"
+LTM="/Users/bash/dev/src/github.com/minishibakobo/long-term-memory"
 
 [ -f "$DESKTOP_CONFIG" ] || echo '{}' > "$DESKTOP_CONFIG"
 
@@ -47,7 +47,7 @@ fi
 `.claude/settings.json`（プロジェクト）に `mcpServers` が含まれているか確認:
 
 ```bash
-cat /Users/bash/dev/src/github.com/bash0C7/long-term-memory/.claude/settings.json
+cat /Users/bash/dev/src/github.com/minishibakobo/long-term-memory/.claude/settings.json
 ```
 
 `long-term-memory` の `mcpServers` エントリがあれば OK。

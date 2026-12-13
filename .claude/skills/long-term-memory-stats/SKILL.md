@@ -8,7 +8,7 @@ description: 長期記憶 DB の統計・健全性チェック・チューニン
 ## 基本統計
 
 ```bash
-cd /Users/bash/dev/src/github.com/bash0C7/long-term-memory
+cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 bundle exec ruby -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
