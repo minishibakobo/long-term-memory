@@ -83,22 +83,14 @@ class MemoryStore
       []
     end
 
-    query_blob = @embedder.embed(query).pack("f*")
-    vec_rows = begin
-      if conditions.empty?
-        @db.execute(
-          "SELECT mv.memory_id, mv.distance FROM memories_vec mv ORDER BY mv.embedding <-> ? LIMIT ?",
-          [query_blob, limit * 2]
-        )
-      else
-        @db.execute(
-          "SELECT mv.memory_id, mv.distance FROM memories_vec mv JOIN memories m ON m.id = mv.memory_id WHERE 1=1 #{where_clause} ORDER BY mv.embedding <-> ? LIMIT ?",
-          condition_params + [query_blob, limit * 2]
-        )
-      end
-    rescue SQLite3::Exception
-      []
-    end
+    vec_rows = @db.execute(<<~SQL, condition_params + [@embedder.embed(query).pack("f*"), limit * 2])
+      SELECT mv.memory_id
+      FROM memories_vec mv
+      JOIN memories m ON m.id = mv.memory_id
+      WHERE 1 = 1 #{where_clause}
+      ORDER BY vec_distance_L2(mv.embedding, ?)
+      LIMIT ?
+    SQL
 
     k = 60
     scores = Hash.new(0.0)

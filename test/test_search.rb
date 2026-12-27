@@ -66,4 +66,20 @@ class TestMemoryStoreSearch < Test::Unit::TestCase
     results = @store.search(query: "dotfiles-status")
     assert results.size > 0, "ハイフン付きクエリでも FTS5 が結果を返すこと"
   end
+  class MeaningEmbedder
+    VECTOR_SIZE = RuriEmbedding::VECTOR_SIZE
+    ANIMAL = %w[犬 柴犬].freeze
+
+    def embed(text) = Array.new(VECTOR_SIZE) { |i| i == (ANIMAL.any? { |word| text.include?(word) } ? 0 : 1) ? 1.0 : 0.0 }
+  end
+
+  def test_search_finds_the_nearest_meaning_without_the_word
+    store = MemoryStore.new(":memory:", embedder: MeaningEmbedder.new)
+    store.store(content: "柴犬を飼い始めた", source: "claude_code", project: "home")
+    store.store(content: "会議室の予約", source: "claude_code", project: "work")
+    assert_equal ["柴犬を飼い始めた", "会議室の予約"], store.search(query: "犬").map { |row| row["summary"] }
+    assert_equal ["会議室の予約"], store.search(query: "犬", project: "work").map { |row| row["summary"] }
+  ensure
+    store.close
+  end
 end

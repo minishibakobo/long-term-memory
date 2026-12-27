@@ -26,7 +26,7 @@ class RuriEmbedding
       warn "downloading #{url}"
       FileUtils.mkdir_p(File.dirname(path))
       temporary = "#{path}.#{Process.pid}"
-      done = system("curl", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--output", temporary, url)
+      done = system("curl", "--fail", "--silent", "--show-error", "--location", "--retry", "3", "--retry-all-errors", "--output", temporary, url)
       raise "could not download #{url}" unless done
       File.rename(temporary, path)
     ensure

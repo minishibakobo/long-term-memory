@@ -1,7 +1,7 @@
 # PicoRuby に置き換える前の code (commit 2d168b5) を CRuby と informers で動かし、返す物を記録する。
 # PicoRuby 版の test がこれと比べる。
 #
-#   git worktree add <directory> 2d168b5
+#   git worktree add <directory> 2d168b5  # scripts の組は、MemoryStore#search を今の lib/memory_store.rb の物に替えて記録する
 #   BUNDLE_GEMFILE=<mcp 1.15.0 と informers 1.2.1 と sqlite-vec と sqlite3 の Gemfile> bundle exec ruby test/record.rb <directory> [組の種類...]
 #
 # server の組は、当時の mcp 0.10.0 で動かした応答とも同じ。違うのは、mcp 1.15.0 が tools/list の inputSchema に足す $schema だけ。
