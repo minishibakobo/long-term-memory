@@ -1,9 +1,9 @@
 # DB にある vector と、いまの埋め込みが作る vector を比べる。DB は読むだけ。
-# vector が変わる変更 (model、token の区切り、計算) が無いことを、持っている記憶で確かめるために使う。
+# DB に記録された model で比べる。vector が変わる変更 (token の区切り、onnxruntime の版) が無いことを、持っている記憶で確かめるために使う。
 $LOAD_PATH.unshift(File.expand_path("../../lib", __FILE__))
 require "json"
 require "optparse"
-require "ruri_embedding"
+require "embedder"
 require "sqlite3"
 require "sqlite_vec"
 
@@ -35,7 +35,7 @@ module CheckEmbeddings
     db.enable_load_extension(true)
     SqliteVec.load(db)
     db.enable_load_extension(false)
-    results = compare(db, RuriEmbedding.new, limit: limit)
+    results = compare(db, Embedder.new(Embedder.model_of(db, "memories_vec") || Embedder::DEFAULT), limit: limit)
     different = results.reject { |_, similarity| similarity >= SAME }
     different.each { |id, similarity| puts "NG: id=#{id} cosine=#{similarity.round(6)}" }
     puts "checked: #{results.size}, different: #{different.size}, min cosine: #{results.map(&:last).min&.round(6)}"

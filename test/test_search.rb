@@ -73,6 +73,10 @@ class DirectionEmbedder
   VECTOR_SIZE = StubEmbedder::VECTOR_SIZE
   ANGLES = { "犬" => 0.0, "いぬ" => 0.05, "子犬" => 0.1, "猫" => 0.5, "車" => 1.5 }.freeze
 
+  def name = "direction"
+
+  def embed_query(text) = embed(text)
+
   def embed(text)
     angle = ANGLES.fetch(ANGLES.keys.sort_by { |word| -word.size }.find { |word| text.include?(word) })
     [Math.cos(angle), Math.sin(angle)] + [0.0] * (VECTOR_SIZE - 2)

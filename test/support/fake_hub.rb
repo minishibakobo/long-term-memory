@@ -23,9 +23,10 @@ class FakeHub
     @thread = Thread.new { serve }
   end
 
+  # Net::HTTP は、https の時も http_proxy を見る。
   def environment
     proxy = "http://127.0.0.1:#{@listener.addr[1]}"
-    { "https_proxy" => proxy, "HTTPS_PROXY" => proxy, "no_proxy" => nil, "NO_PROXY" => nil, "CURL_CA_BUNDLE" => File.join(@directory, "ca.pem"), "SSL_CERT_FILE" => nil }
+    { "http_proxy" => proxy, "no_proxy" => nil, "NO_PROXY" => nil, "SSL_CERT_FILE" => File.join(@directory, "ca.pem") }
   end
 
   def close

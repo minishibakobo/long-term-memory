@@ -5,7 +5,7 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 **特徴:**
 - SQLite FTS5（trigram）+ sqlite-vec による日本語対応ハイブリッド検索
 - RRF融合 + 時間減衰スコアリング
-- 日本語特化埋め込みモデル `mochiya98/ruri-v3-310m-onnx`（ONNX, 768次元）
+- Google の埋め込みモデル `embeddinggemma-2`（4bit の ONNX, 768次元）
 - MCP サーバー（3ツール: 書き込み専用）で Claude Code / Claude Desktop から保存・削除・統計操作
 - 読み取りは **chiebukuro-mcp** に `memory.db` を登録して使う（推奨: DB名 `long_term_memory`）
 - 複数 Mac 間の記憶を iCloud Drive 経由で同期（NDJSON dump/merge）
@@ -15,7 +15,6 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 ## 要件
 
 - CRuby 4.1.0、git、C compiler、OpenSSL、libffi（PicoRuby の build と検査に使う。server は CRuby を使わない）
-- curl（モデルが手元に無い時の取得に使う）
 
 ---
 
@@ -140,8 +139,9 @@ Claude Code のチャットでスキルを呼び出してメンテナンス操�
 
 ```
 long-term-memory/
-├── embedding/                  # gem ruri_embedding: 文をベクトルにする（ほかの repo からも使う）
 ├── lib/
+│   ├── embedder.rb             # 埋め込みモデルの取得と実行、DB ごとのモデルの記録
+│   ├── sentence_piece.rb       # 埋め込みモデルの tokenizer
 │   ├── keyword_extractor.rb    # 要約とキーワード
 │   └── memory_store.rb         # SQLite DB 操作（FTS5 + sqlite-vec + ハイブリッド検索）
 ├── scripts/
@@ -166,25 +166,23 @@ long-term-memory/
 
 ---
 
-## 埋め込み（`embedding/`）
+## 埋め込み
 
-gem `ruri_embedding` は、tokenizer.json の Unigram を Ruby で読んで文を区切り、公式の onnxruntime gem で推論する。Rust の拡張は要らない。
+`lib/embedder.rb` が公式の onnxruntime gem でモデルを動かし、`lib/sentence_piece.rb` が文を区切る。Rust の拡張は要らない。claude-session-saver-mcp と chiebukuro-mcp も、同じ中身の2つの file を持つ。
 
-```ruby
-require "ruri_embedding"
+モデルは最初に使う時に、commit と sha256 を固定して `~/.cache/picoruby-mcp-server/models` に取る。先に取っておくなら `rake model`。
 
-RuriEmbedding.new.embed("文")                                # token_embeddings の平均を正規化
-RuriEmbedding.new(output: "sentence_embedding").embed("文")  # モデルが出す文のベクトルを正規化
-RuriEmbedding.new.tokenize("文")                             # token の番号の列
+どのモデルで作った DB かは、`embedding_model` テーブルに記録する。記録の無い DB は `ruri-v3-310m` で作った物として扱い、追加も検索もそのモデルで続ける。1つの DB に2つのモデルのベクトルは混ざらない。
+
+`embeddinggemma-2` へ移すには、先に chiebukuro-mcp を更新してから、1回だけ実行する:
+
+```bash
+.picoruby/bin/ruby -rbundler/setup scripts/rebuild_embeddings.rb
 ```
 
-informers gem と同じ場所（`~/.cache/informers`、`XDG_CACHE_HOME` があればその下）のモデルを使い、無い file だけを取る。
+先に全件のベクトルを作り、最後に一度で入れ替える。途中で止めても DB は変わらない。
 
-ほかの repo では `Gemfile` に足す。`ref` は使う commit にする。
-
-```ruby
-gem "ruri_embedding", git: "https://github.com/minishibakobo/long-term-memory", ref: "<commit>", glob: "embedding/*.gemspec"
-```
+onnxruntime の版と CPU が変わっても、ベクトルは少し変わる（`ruri-v3-310m` の8bit版の実測で、0.11.1 と 0.11.9 のコサイン類似度は 0.983〜0.997）。検索はそのまま働くので、版は記録しない。`Gemfile` の onnxruntime を上げた時は、`scripts/check_embeddings.rb` で確かめ、`different` が出たら上の script で作り直す。
 
 ---
 
@@ -210,7 +208,8 @@ rake           # 入力が変わっていれば用意し直し、静的検査の
 | 検査 | 見る物 |
 | --- | --- |
 | `test/test_*.rb` | `lib` と `scripts` の class と method（PicoRuby の中で動かす） |
-| `test/embedding_test.rb` | token の列が完全に一致し、ベクトルのコサイン類似度が 0.999999 以上か。モデルの取得 |
+| `test/embedding_test.rb` | `ruri-v3-310m` の token の列が記録と完全に一致し、ベクトルのコサイン類似度が 0.999999 以上か。モデルの取得 |
+| `rake test:model` | 本物の2つのモデルが、公式の tokenizers gem と onnxruntime を CRuby で動かした答えと同じか（モデルを取るので、`rake` には入れない） |
 | `test/scripts_test.rb` | CLI の出力、終了 status、DB の中身 |
 | `test/start_test.rb` | `start_mcp.sh`: どの directory からでも起動するか |
 | `test/server_test.rb` | この server: ツール、DB に残る物、signal、同時の保存 |
@@ -220,7 +219,7 @@ rake           # 入力が変わっていれば用意し直し、静的検査の
 | `mrbc -c` | PicoRuby で動く code の構文 |
 | `test/contents_test.rb` | commit する file への token や個人の path の混入と、静的検査から漏れる file |
 
-`test/golden_*.json` は、CRuby と informers gem で動かした時の結果の記録（作り方は `test/record.rb`）。test は code を写した一時の directory で動くので、`db/memory.db` に触らない。モデルは `test/support/fixture_model.rb` が作る、同じ形の小さな物を使う。本物のモデルでは `scripts/check_embeddings.rb` で確かめる。
+`test/golden_*.json` は、CRuby と informers gem で動かした時の`ruri-v3-310m` の頃の結果の記録（作り方は commit 0b61479 の `test/record.rb`）。test は code を写した一時の directory で動くので、`db/memory.db` に触らない。モデルは `test/support/fixture_model.rb` が作る、同じ形の小さな物を使う。本物のモデルでは `scripts/check_embeddings.rb` で確かめる。
 
 ### PicoRuby の注意
 

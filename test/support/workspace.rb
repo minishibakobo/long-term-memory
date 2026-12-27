@@ -6,13 +6,14 @@ require "socket"
 require "timeout"
 require "tmpdir"
 require_relative "fixture_model"
+require_relative "../fake_model"
 
 # 持ち主の DB・home・model の cache に触らずに program を動かす場所。
 # script は自分の file の隣の db/memory.db を開くので、code を写した directory で動かす。
 class Workspace
   ROOT = File.expand_path("../..", __dir__)
   PICORUBY = [".picoruby/bin/ruby", "-rbundler/setup"].freeze
-  CODE = %w[Gemfile Gemfile.lock lib scripts embedding].freeze
+  CODE = %w[Gemfile Gemfile.lock lib scripts].freeze
   # test を動かす CRuby の RUBYOPT などを program に渡さない。
   CLEAN = %w[RUBYOPT RUBYLIB GEM_HOME GEM_PATH BUNDLE_GEMFILE BUNDLE_BIN_PATH BUNDLER_VERSION BUNDLER_SETUP].to_h { [it, nil] }.freeze
 
@@ -28,19 +29,23 @@ class Workspace
     workspace&.close
   end
 
-  # ruby は program を動かす command。記録の時だけ、CRuby と informers の物を渡す。
-  def initialize(source: ROOT, ruby: PICORUBY, environment: {}, model: true, built: true)
+  # old_model を付けると、記録を取った時と同じ model と条件で動かす。
+  def initialize(environment: {}, old_model: false, built: true)
     @base = File.realpath(Dir.mktmpdir("long-term-memory"))
     @directory = File.join(@base, "repo")
-    @ruby = ruby
+    @ruby = old_model ? [*PICORUBY, "-r#{File.join(ROOT, "test/support/old_model.rb")}"] : PICORUBY
     FileUtils.mkdir_p([File.join(@directory, "db"), home])
-    CODE.each { |name| FileUtils.cp_r(File.join(source, name), @directory) if File.exist?(File.join(source, name)) }
-    File.symlink(File.join(ROOT, ".picoruby"), File.join(@directory, ".picoruby")) if built && ruby == PICORUBY
-    FixtureModel.write(File.join(@base, "cache")) if model
+    CODE.each { |name| FileUtils.cp_r(File.join(ROOT, name), @directory) }
+    File.symlink(File.join(ROOT, ".picoruby"), File.join(@directory, ".picoruby")) if built
+    FakeModel.install(models)
+    FixtureModel.write(models)
     @environment = { **CLEAN, "HOME" => home, "XDG_CACHE_HOME" => File.join(@base, "cache"), "TZ" => "Asia/Tokyo", "LANG" => "C.UTF-8", "COLUMNS" => nil, **environment }
   end
 
   def close = FileUtils.remove_entry(@base)
+
+  # Embedder が model を置く所。
+  def models = File.join(@base, "cache/picoruby-mcp-server/models")
 
   def home = File.join(@base, "home")
 

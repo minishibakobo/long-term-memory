@@ -10,9 +10,11 @@ AllCops:
     - vendor/**/*
     - lib/**/*
     - scripts/**/*
-    - embedding/lib/**/*
     - test/test_*.rb
+    - test/fake_model.rb
+    - test/model_check.rb
     - test/support/embed_texts.rb
+    - test/support/old_model.rb
     - test/support/read_database.rb
 
 Lint:
