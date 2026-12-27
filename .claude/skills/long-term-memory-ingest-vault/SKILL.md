@@ -5,14 +5,15 @@ description: ディレクトリ（Obsidian vault・コードリポジトリ等�
 
 # Vault 一括取り込み
 
+> コマンドは repo の root で実行する。
+
 ディレクトリ内のテキストファイルを長期記憶 DB に一括取り込みする。
 同一内容の重複取り込みは自動でスキップされる（冪等）。
 
 ## 基本コマンド
 
 ```bash
-cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle exec ruby scripts/ingest_directory.rb /path/to/directory \
+.picoruby/bin/ruby -rbundler/setup scripts/ingest_directory.rb /path/to/directory \
   --source obsidian \
   --project my-vault
 ```
@@ -30,7 +31,7 @@ bundle exec ruby scripts/ingest_directory.rb /path/to/directory \
 ### Obsidian vault
 
 ```bash
-bundle exec ruby scripts/ingest_directory.rb ~/Documents/ObsidianVault \
+.picoruby/bin/ruby -rbundler/setup scripts/ingest_directory.rb ~/Documents/ObsidianVault \
   --source obsidian \
   --project obsidian-vault
 ```
@@ -38,7 +39,7 @@ bundle exec ruby scripts/ingest_directory.rb ~/Documents/ObsidianVault \
 ### コードリポジトリ（Ruby + Markdown のみ）
 
 ```bash
-bundle exec ruby scripts/ingest_directory.rb ~/dev/my-project \
+.picoruby/bin/ruby -rbundler/setup scripts/ingest_directory.rb ~/dev/my-project \
   --source code \
   --project my-project \
   --ext rb,md
@@ -47,7 +48,7 @@ bundle exec ruby scripts/ingest_directory.rb ~/dev/my-project \
 ### 取り込み後に件数確認
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 puts s.stats.inspect

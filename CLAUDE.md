@@ -4,11 +4,11 @@
 
 Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長期保存し、MCP ツール経由で検索・参照できるようにするシステム。
 
-- **言語:** Ruby 4.0.1（Python 絶対禁止）
+- **言語:** Ruby。動かすのは PicoRuby、build と検査は CRuby 4.1.0（Python 絶対禁止）
 - **DB:** SQLite3 + sqlite-vec（FTS5 trigram + vec0 768次元）
-- **埋め込みモデル:** `mochiya98/ruri-v3-310m-onnx`（informers gem、ONNX、VECTOR_SIZE=768）
+- **埋め込みモデル:** `mochiya98/ruri-v3-310m-onnx`（`embedding/` の gem `ruri_embedding`、onnxruntime gem、VECTOR_SIZE=768）
 - **MCP SDK:** `mcp` gem（modelcontextprotocol/ruby-sdk）
-- **テスト:** test-unit xUnit スタイル（t-wada スタイル TDD）
+- **テスト:** test-unit（t-wada スタイル TDD）。層の分け方は README.md の Development
 
 ---
 
@@ -17,13 +17,15 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 ### 言語・依存
 
 - Python（`python3`、`.py`、`pip`）絶対禁止
-- gems はプロジェクト配下に閉じる: `bundle config set --local path 'vendor/bundle'`
-- すべての Ruby コマンドは `bundle exec` 経由で実行する
+- `rake runtime` が PicoRuby と gem を `.picoruby` に用意する。`rake` は静的検査と全テスト
+- アプリの Ruby コマンドは `.picoruby/bin/ruby -rbundler/setup` で実行する（CRuby で動かさない）
+- `lib`・`scripts`・`embedding/lib`・`test/test_*.rb` は PicoRuby、`test/*_test.rb`・`Rakefile`・`picoruby/` は CRuby で動く
 
 ### TDD
 
 - Red → Green → Refactor の順を守る
 - テストファイルは絶対に削除しない
+- `test/golden_*.json` は CRuby と informers で動いていた時の記録。PicoRuby の結果に合わせて書き換えない
 - スタブは `StubEmbedder`（`test/test_helper.rb`）を使い、実モデルをテストで起動しない
 
 ### git
@@ -85,6 +87,11 @@ embedding.pack("f*")   # float配列 → blob
 Time.now.iso8601   # RFC 3339（タイムゾーンオフセットにコロンあり）
 ```
 
+### 埋め込みの互換
+
+既存 DB のベクトルを作り直さないので、`ruri_embedding` は同じ文に同じ token の列とベクトルを返し続けること。
+変更したら `rake` と、本物のモデルと DB での `scripts/check_embeddings.rb` で確かめる。
+
 ### stats メソッドの返却キー
 
 ```ruby
@@ -116,12 +123,16 @@ store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
 
 | ファイル | 責務 |
 |---|---|
-| `lib/embedder.rb` | informers ONNX パイプライン、`embed(text)` |
+| `embedding/` | gem `ruri_embedding`: tokenizer、推論、平均、正規化、モデルの取得。ほかの repo も使う |
+| `lib/keyword_extractor.rb` | 要約とキーワード |
 | `lib/memory_store.rb` | DB 初期化・store / search / list / delete / stats |
 | `scripts/mcp_server.rb` | MCP サーバー 3ツール定義（Store/Delete/Stats）+ 起動エントリポイント。読み取りは chiebukuro-mcp 経由 |
-| `scripts/start_mcp.sh` | Claude Desktop 用起動スクリプト（rbenv 絶対パス） |
+| `scripts/start_mcp.sh` | 起動スクリプト（`.picoruby` の PicoRuby を使う） |
 | `scripts/ingest_directory.rb` | ディレクトリ一括取り込み CLI |
 | `scripts/rebuild_embeddings.rb` | 全レコード再ベクトル化 |
+| `scripts/check_embeddings.rb` | 保存済みのベクトルと、いまの埋め込みを比べる（読むだけ） |
+| `picoruby/runtime.rb` | PicoRuby を入力の指紋ごとに1つだけ build し、`.picoruby` を用意する |
+| `test/support/workspace.rb` | 持ち主の DB・home・モデルに触らずに program を動かす場所 |
 | `test/test_helper.rb` | StubEmbedder（位置重み付きハッシュ、決定論的ベクトル） |
 
 ---
@@ -149,4 +160,4 @@ store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
 | `/long-term-memory-dump` | `long-term-memory-dump/` | 複数Mac同期用 iCloud へ NDJSON dump |
 | `/long-term-memory-sync` | `long-term-memory-sync/` | 複数Mac同期用 iCloud dump を取り込み |
 | `/long-term-memory-maintenance` | `long-term-memory-maintenance/` | 全操作リファレンス |
-| `/long-term-memory-register` | `long-term-memory-register/` | 新 Mac セットアップ — hooks・MCP 登録 |
+| `/long-term-memory-register` | `long-term-memory-register/` | PicoRuby の用意・MCP 登録 |

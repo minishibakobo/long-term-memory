@@ -1,7 +1,6 @@
 $LOAD_PATH.unshift(File.expand_path("../../lib", __FILE__))
 require "json"
 require "memory_store"
-require "embedder"
 require "keyword_extractor"
 
 module RebuildEmbeddings
@@ -9,7 +8,7 @@ module RebuildEmbeddings
 
   def self.run(store: nil, embedder: nil, &on_progress)
     store ||= MemoryStore.new(DB_PATH)
-    embedder ||= Embedder.new
+    embedder ||= RuriEmbedding.new
 
     rows = store.db.execute("SELECT id, content, summary, keywords FROM memories ORDER BY id")
     rows.each do |row|

@@ -58,6 +58,11 @@ class TestKeywordExtractor < Test::Unit::TestCase
     assert_equal text, KeywordExtractor.summarize(text)
   end
 
+  def test_extract_keeps_order_of_appearance_for_ties
+    words = ("a".."z").map { |letter| "word#{letter}" }
+    assert_equal %w[last worda wordb wordc wordd worde], KeywordExtractor.extract([*words, "last", "last"].join(" "))
+  end
+
   def test_extract_empty_text_returns_empty_array
     assert_equal [], KeywordExtractor.extract("")
   end

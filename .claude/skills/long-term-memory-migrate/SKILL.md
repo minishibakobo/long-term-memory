@@ -5,6 +5,8 @@ description: long-term-memory DBのマイグレーション手順とメンテナ
 
 # long-term-memory migrate
 
+> コマンドは repo の root で実行する。
+
 ## summary/keywords マイグレーション（初回のみ）
 
 既存DBに `summary` / `keywords` カラムを追加し全レコードを再処理する。
@@ -15,11 +17,11 @@ description: long-term-memory DBのマイグレーション手順とメンテナ
 
 ### マイグレーション実行
 
-    bundle exec ruby scripts/migrate_add_summary_keywords.rb
+    .picoruby/bin/ruby -rbundler/setup scripts/migrate_add_summary_keywords.rb
 
 ### 確認
 
-    bundle exec ruby -e "
+    .picoruby/bin/ruby -rbundler/setup -e "
     \$LOAD_PATH.unshift('lib')
     require 'memory_store'
     class StubEmbedder
@@ -40,6 +42,6 @@ description: long-term-memory DBのマイグレーション手順とメンテナ
 
 1. `scripts/migrate_<feature>.rb` を新規作成
 2. `cp db/memory.db db/memory.db.bak.$(date +%Y%m%d_%H%M%S)` でバックアップ
-3. `bundle exec ruby scripts/migrate_<feature>.rb` を実行
+3. `.picoruby/bin/ruby -rbundler/setup scripts/migrate_<feature>.rb` を実行
 4. 確認クエリで検証
 5. 問題があれば `cp db/memory.db.bak.<timestamp> db/memory.db` でロールバック

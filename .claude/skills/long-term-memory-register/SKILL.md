@@ -1,103 +1,96 @@
 ---
 name: long-term-memory-register
-description: 新しい Mac に long-term-memory の MCP を登録する。git pull 後に実行する。
+description: long-term-memory の PicoRuby を用意し、MCP を登録する。新しい Mac での初回と、git pull の後に実行する。
 ---
 
 # long-term-memory 登録セットアップ
 
-新しい Mac または環境再セットアップ時に実行する。`git pull` 後に叩けば OK。
+> コマンドは repo の root で実行する。
 
-long-term-memory は **hook を登録しない方針**（保存は MCP ツール経由で明示的に行う）。登録対象は MCP サーバーのみ。
+保存は MCP ツール経由で明示的に行うので、hook は登録しない。登録対象は MCP サーバーのみ。
 
-## Step 1: gems インストール
+## Step 1: PicoRuby と gem を用意する
 
-```bash
-cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle install
-```
-
-## Step 2: テスト確認
+CRuby 4.1.0 (`.ruby-version`)、git、C compiler、OpenSSL、libffi が要る。server は PicoRuby で動き、CRuby は build と検査にだけ使う。
 
 ```bash
-bundle exec ruby test/test_memory_store.rb 2>/dev/null
+rake runtime
 ```
 
-## Step 3: Claude Desktop MCP を登録
+入力が変わっていなければ何もしない。build は数分かかる。macOS で OpenSSL が見つからない時は、`CFLAGS="-I$(brew --prefix openssl@3)/include" LDFLAGS="-L$(brew --prefix openssl@3)/lib"` を前に付ける。
+
+## Step 2: 埋め込みモデルを用意する
+
+```bash
+.picoruby/bin/ruby -rbundler/setup -e 'require "ruri_embedding"; puts RuriEmbedding.new.embed("確認").size'
+```
+
+`768` と出れば良い。モデルが `~/.cache/informers/mochiya98/ruri-v3-310m-onnx/` に無ければ、この時に Hugging Face から取る。
+
+## Step 3: 持っている記憶の vector と比べる
+
+`db/memory.db` がある時だけ行う。DB は読むだけ。
+
+```bash
+.picoruby/bin/ruby -rbundler/setup scripts/check_embeddings.rb
+```
+
+`different: 0` なら、記憶の vector はそのまま使える。
+
+## Step 4: Claude Desktop MCP を登録
 
 ```bash
 DESKTOP_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
-LTM="/Users/bash/dev/src/github.com/minishibakobo/long-term-memory"
+COMMAND="$(git rev-parse --show-toplevel)/scripts/start_mcp.sh"
 
 [ -f "$DESKTOP_CONFIG" ] || echo '{}' > "$DESKTOP_CONFIG"
 
-if cat "$DESKTOP_CONFIG" | jq -e '.mcpServers["long-term-memory"]' > /dev/null 2>&1; then
+if jq -e '.mcpServers["long-term-memory"]' "$DESKTOP_CONFIG" > /dev/null 2>&1; then
   echo "Claude Desktop MCP はすでに登録済み。"
 else
-  jq --arg ltm "$LTM" '
-    .mcpServers["long-term-memory"] = {
-      "command": ($ltm + "/scripts/start_mcp.sh")
-    }
-  ' "$DESKTOP_CONFIG" > /tmp/desktop_merged.json && mv /tmp/desktop_merged.json "$DESKTOP_CONFIG"
-  echo "Claude Desktop MCP を登録しました。Claude Desktop を再起動してください。"
+  jq --arg command "$COMMAND" '.mcpServers["long-term-memory"] = { "command": $command }' "$DESKTOP_CONFIG" > "$DESKTOP_CONFIG.new" && mv "$DESKTOP_CONFIG.new" "$DESKTOP_CONFIG"
+  echo "Claude Desktop MCP を登録しました。"
 fi
 ```
 
-## Step 4: Claude Code MCP 確認
-
-`.claude/settings.json`（プロジェクト）に `mcpServers` が含まれているか確認:
+## Step 5: Claude Code MCP 確認
 
 ```bash
-cat /Users/bash/dev/src/github.com/minishibakobo/long-term-memory/.claude/settings.json
+jq '.mcpServers["long-term-memory"]' .claude/settings.json
 ```
 
-`long-term-memory` の `mcpServers` エントリがあれば OK。
+`command` がこの Mac の `scripts/start_mcp.sh` を指していれば OK。
 
-## Step 5: 登録確認
+## Step 6: 起動確認
 
 ```bash
-echo "=== Claude Desktop MCP ==="
-cat ~/Library/Application\ Support/Claude/claude_desktop_config.json | jq '.mcpServers | keys'
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | scripts/start_mcp.sh
 ```
 
-## 完了後
-
-- **Claude Code** を再起動 → 新スキル（`/long-term-memory-*`）がタブ補完に出る
-- **Claude Desktop** を再起動 → MCP ツールが利用可能になる
+3つのツールが返れば OK。**Claude Desktop** と **Claude Code** を再起動すると反映される。
 
 ---
 
 ## トラブルシューティング
 
-### MCP が接続されない
+| 症状 | 原因 | 対処 |
+|---|---|---|
+| `PicoRuby is not built` | `.picoruby` が無い | Step 1 を実施 |
+| `could not download https://huggingface.co/...` | モデルを取れない | network を確認して Step 2 を再実施 |
+| `tokenizer.json has an unsupported ...` | モデルの tokenizer の形が変わった | `embedding/lib/ruri_embedding/unigram_tokenizer.rb` が扱う形か確認 |
+| ツールが Claude に出ない | 設定の JSON の誤り、または再起動していない | Step 4〜6 を確認 |
 
-1. `scripts/start_mcp.sh` の rbenv パスが正しいか確認:
-   ```bash
-   head -3 scripts/start_mcp.sh
-   ```
-2. スクリプトに実行権限があるか確認:
-   ```bash
-   ls -l scripts/start_mcp.sh
-   # 実行権限がなければ: chmod +x scripts/start_mcp.sh
-   ```
-3. 手動で起動してエラーを確認:
-   ```bash
-   echo '{}' | scripts/start_mcp.sh
-   ```
+### DB の状態確認（モデルのロードなし）
 
-### DB の状態確認（ONNX ロードなし）
-
-```ruby
+```bash
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 class StubEmbedder
   VECTOR_SIZE = 768
   def embed(t); [0.0] * 768; end
 end
 store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
-stats = store.stats
-puts "総記憶数: #{stats[:total]}"
-stats[:by_source].each { |src, cnt| puts "  #{src}: #{cnt}" }
+puts store.stats.inspect
 store.close
+"
 ```
-
-**注意:** `command` は `bundle exec ruby` ではなく `start_mcp.sh` の絶対パスを使う。
-`bundle exec` では PATH 解決に失敗して MCP が接続されないことがある。

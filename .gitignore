@@ -1,8 +1,11 @@
+.DS_Store
+.bundle/
+.picoruby/
 db/*.db
 db/*.db-shm
 db/*.db-wal
 db/*.db-journal
 db/*.db.bak*
 .claude/settings.local.json
-vendor/bundle
 docs/superpowers/
+vendor/
