@@ -61,4 +61,9 @@ class TestKeywordExtractor < Test::Unit::TestCase
   def test_extract_empty_text_returns_empty_array
     assert_equal [], KeywordExtractor.extract("")
   end
+
+  def test_words_of_the_same_count_keep_their_order
+    assert_equal %w[zeta alpha mid beta], KeywordExtractor.extract("zeta alpha mid beta")
+    assert_equal %w[beta zeta alpha], KeywordExtractor.extract("zeta beta alpha beta")
+  end
 end

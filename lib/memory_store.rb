@@ -13,7 +13,8 @@ class MemoryStore
     @db = SQLite3::Database.new(db_path)
     @db.results_as_hash = true
     @db.busy_timeout = 5000
-    @embedder = embedder || Embedder.new
+    @embedder = embedder
+    @embedders = {}
     setup_extensions
     setup_pragmas
     create_schema
@@ -36,22 +37,24 @@ class MemoryStore
     keywords_json = JSON.generate(keywords)
     tags_json     = tags ? JSON.generate(tags) : nil
     created_at    = Time.now.iso8601
+    embed_text    = "#{summary} #{keywords.join(' ')}"
 
-    @db.execute(
-      "INSERT INTO memories (content, source, project, tags, content_hash, created_at, summary, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [content, source, project, tags_json, content_hash, created_at, summary, keywords_json]
-    )
-    id = @db.last_insert_row_id
-
-    embed_text     = "#{summary} #{keywords.join(' ')}"
-    embedding      = @embedder.embed(embed_text)
-    embedding_blob = embedding.pack("f*")
-    @db.execute(
-      "INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)",
-      [id, embedding_blob]
-    )
-
-    id
+    # ベクトルを作れなければ記憶も残さない。作る間に rebuild が model を替えたら、作り直す。
+    loop do
+      embedder       = current_embedder
+      embedding_blob = embedder.embed(embed_text).pack("f*")
+      id = @db.transaction(:immediate) do
+        next unless embedder.equal?(current_embedder)
+        @db.execute(
+          "INSERT INTO memories (content, source, project, tags, content_hash, created_at, summary, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          [content, source, project, tags_json, content_hash, created_at, summary, keywords_json]
+        )
+        memory_id = @db.last_insert_row_id
+        @db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [memory_id, embedding_blob])
+        memory_id
+      end
+      return id if id
+    end
   end
 
   def search(query:, scope: nil, project: nil, limit: 5)
@@ -81,22 +84,12 @@ class MemoryStore
       []
     end
 
-    query_blob = @embedder.embed(query).pack("f*")
-    vec_rows = begin
-      if conditions.empty?
-        @db.execute(
-          "SELECT mv.memory_id, mv.distance FROM memories_vec mv ORDER BY mv.embedding <-> ? LIMIT ?",
-          [query_blob, limit * 2]
-        )
-      else
-        @db.execute(
-          "SELECT mv.memory_id, mv.distance FROM memories_vec mv JOIN memories m ON m.id = mv.memory_id WHERE 1=1 #{where_clause} ORDER BY mv.embedding <-> ? LIMIT ?",
-          condition_params + [query_blob, limit * 2]
-        )
-      end
-    rescue SQLite3::Exception
-      []
-    end
+    query_blob = current_embedder.embed_query(query).pack("f*")
+    scoped   = conditions.empty? ? "" : "AND memory_id IN (SELECT m.id FROM memories m WHERE 1=1 #{where_clause})"
+    vec_rows = @db.execute(
+      "SELECT memory_id, distance FROM memories_vec WHERE embedding MATCH ? AND k = ? #{scoped} ORDER BY distance",
+      [query_blob, limit * 2] + condition_params
+    )
 
     k = 60
     scores = Hash.new(0.0)
@@ -223,6 +216,13 @@ class MemoryStore
 
   private
 
+  # DB のベクトルを作った model を使う。model は最初に使う時に読まれる。
+  def current_embedder
+    return @embedder if @embedder
+    name = Embedder.model_of(@db, "memories_vec")
+    @embedders[name] ||= Embedder.new(name)
+  end
+
   def setup_extensions
     @db.enable_load_extension(true)
     SqliteVec.load(@db)
@@ -265,13 +265,13 @@ class MemoryStore
       )
     SQL
 
-    vector_size = @embedder.class::VECTOR_SIZE
     @db.execute(<<~SQL)
       CREATE VIRTUAL TABLE IF NOT EXISTS memories_vec USING vec0(
         memory_id INTEGER PRIMARY KEY,
-        embedding FLOAT[#{vector_size}]
+        embedding FLOAT[#{Embedder::VECTOR_SIZE}]
       )
     SQL
+    Embedder.record_model_once(@db, "memories_vec", default: @embedder ? @embedder.name : Embedder::DEFAULT)
 
     @db.execute(<<~SQL)
       CREATE TRIGGER IF NOT EXISTS memories_ai

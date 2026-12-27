@@ -6,7 +6,8 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 - Ruby 製
 - SQLite FTS5（trigram）+ sqlite-vec による日本語対応ハイブリッド検索
 - RRF融合 + 時間減衰スコアリング
-- 日本語特化埋め込みモデル `mochiya98/ruri-v3-310m-onnx`（ONNX, 768次元）
+- Google の埋め込みモデル `embeddinggemma-2`（ONNX, 768次元）
+- [PicoRuby](https://github.com/picoruby/picoruby) の上で動く
 - MCP サーバー（3ツール: 書き込み専用）で Claude Code / Claude Desktop から保存・削除・統計操作
 - 読み取りは **chiebukuro-mcp** に `memory.db` を登録して使う（推奨: DB名 `long_term_memory`）
 - Claude Code PreToolUse(Skill) hook でスキル呼び出し前に関連記憶を自動注入
@@ -16,8 +17,8 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 
 ## 要件
 
-- Ruby 4.0.1+
-- Bundler
+- CRuby 4.1.0（PicoRuby の build に使う）
+- git、C compiler、OpenSSL、libffi
 
 ---
 
@@ -55,7 +56,7 @@ long-term-memory は **hook による自動キャプチャを行わない**。�
 }
 ```
 
-`scripts/start_mcp.sh` で rbenv の絶対パスを使い PATH 依存を回避している。
+`scripts/start_mcp.sh` は repo の `.picoruby` にある PicoRuby を使うので、PATH や rbenv に依存しない。
 
 ---
 
@@ -110,7 +111,7 @@ iCloud Drive を経由した分散記憶スタイルの同期（各 Mac が独�
 ## 初回 Obsidian vault 取り込み
 
 ```bash
-bundle exec ruby scripts/ingest_directory.rb ~/Documents/ObsidianVault \
+.picoruby/bin/ruby -rbundler/setup scripts/ingest_directory.rb ~/Documents/ObsidianVault \
   --source obsidian \
   --project my-vault
 ```
@@ -145,7 +146,8 @@ Claude Code のチャットでスキルを呼び出してメンテナンス操�
 ```
 long-term-memory/
 ├── lib/
-│   ├── embedder.rb             # informers ONNX 埋め込み（ruri-v3-310m-onnx, 768次元）
+│   ├── embedder.rb             # 埋め込み（embeddinggemma-2, 768次元）
+│   ├── sentence_piece.rb       # 埋め込みモデルの tokenizer
 │   └── memory_store.rb         # SQLite DB 操作（FTS5 + sqlite-vec + ハイブリッド検索）
 ├── scripts/
 │   ├── start_mcp.sh            # Claude Desktop / Claude Code 起動用シェルスクリプト
@@ -173,6 +175,18 @@ long-term-memory/
 │   └── skills/                 # メンテナンス用スキル群（ディレクトリ形式）
 └── Gemfile
 ```
+
+---
+
+## 埋め込みモデルの切り替え
+
+以前のモデル（`ruri-v3-310m`）で作った `memory.db` は、そのまま使える。追加も検索も、DB を作ったモデルで続ける。`embeddinggemma-2` へ移すには、1回だけ実行する:
+
+```bash
+.picoruby/bin/ruby -rbundler/setup scripts/rebuild_embeddings.rb
+```
+
+先に全件のベクトルを作り、最後に一度で入れ替える。途中で止めても DB は変わらない。
 
 ---
 

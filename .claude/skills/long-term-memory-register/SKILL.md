@@ -9,17 +9,20 @@ description: 新しい Mac に long-term-memory の MCP を登録する。git pu
 
 long-term-memory は **hook を登録しない方針**（保存は MCP ツール経由で明示的に行う）。登録対象は MCP サーバーのみ。
 
-## Step 1: gems インストール
+## Step 1: PicoRuby と gem の用意
+
+CRuby 4.1.0（`.ruby-version`）、git、C compiler、OpenSSL、libffi が要る。初回は数分かかる。
 
 ```bash
 cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle install
+rake runtime
+rake model   # 埋め込みモデル（約180MB）を取っておく
 ```
 
 ## Step 2: テスト確認
 
 ```bash
-bundle exec ruby test/test_memory_store.rb 2>/dev/null
+rake
 ```
 
 ## Step 3: Claude Desktop MCP を登録
@@ -70,9 +73,9 @@ cat ~/Library/Application\ Support/Claude/claude_desktop_config.json | jq '.mcpS
 
 ### MCP が接続されない
 
-1. `scripts/start_mcp.sh` の rbenv パスが正しいか確認:
+1. PicoRuby があるか確認（無ければ `rake runtime`）:
    ```bash
-   head -3 scripts/start_mcp.sh
+   ls -l .picoruby/bin/ruby
    ```
 2. スクリプトに実行権限があるか確認:
    ```bash
@@ -84,20 +87,16 @@ cat ~/Library/Application\ Support/Claude/claude_desktop_config.json | jq '.mcpS
    echo '{}' | scripts/start_mcp.sh
    ```
 
-### DB の状態確認（ONNX ロードなし）
+### DB の状態確認（モデルは読まれない）
 
-```ruby
+```bash
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
-class StubEmbedder
-  VECTOR_SIZE = 768
-  def embed(t); [0.0] * 768; end
-end
-store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
+store = MemoryStore.new('db/memory.db')
 stats = store.stats
-puts "総記憶数: #{stats[:total]}"
-stats[:by_source].each { |src, cnt| puts "  #{src}: #{cnt}" }
+puts stats.inspect
 store.close
+"
 ```
 
-**注意:** `command` は `bundle exec ruby` ではなく `start_mcp.sh` の絶対パスを使う。
-`bundle exec` では PATH 解決に失敗して MCP が接続されないことがある。
+**注意:** `command` には `start_mcp.sh` の絶対パスを使う。

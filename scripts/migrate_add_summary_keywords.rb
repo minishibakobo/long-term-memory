@@ -32,7 +32,7 @@ end
 total = db.execute("SELECT COUNT(*) as c FROM memories").first["c"]
 puts "Processing #{total} records..."
 
-embedder  = Embedder.new
+embedder  = Embedder.new(Embedder.model_of(db, "memories_vec") || Embedder::DEFAULT)
 processed = 0
 offset    = 0
 batch_size = 100

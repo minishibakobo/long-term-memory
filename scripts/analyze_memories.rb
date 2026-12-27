@@ -117,7 +117,7 @@ module AnalyzeMemories
 
     puts "─" * 60
     puts "注意: 矛盾・重複の最終判断はこのセッションでClaudeに見せてください"
-    puts "削除: bundle exec ruby -e \"require_relative 'lib/memory_store'; s=MemoryStore.new('db/memory.db'); s.delete(ID); s.close\""
+    puts "削除: .picoruby/bin/ruby -rbundler/setup -e \"require_relative 'lib/memory_store'; s=MemoryStore.new('db/memory.db'); s.delete(ID); s.close\""
   end
 end
 

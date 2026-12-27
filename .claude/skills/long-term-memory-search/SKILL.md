@@ -11,7 +11,7 @@ FTS5 全文検索 + ベクトル検索を RRF で融合し、時間減衰スコ�
 
 ```bash
 cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.search(query: 'QUERY_HERE', limit: 10).each do |r|
@@ -26,7 +26,7 @@ s.close
 ## source で絞り込む
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.search(query: 'QUERY_HERE', scope: 'obsidian', limit: 5).each do |r|
@@ -39,7 +39,7 @@ s.close
 ## project で絞り込む
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.search(query: 'QUERY_HERE', project: 'my-vault', limit: 5).each do |r|

@@ -6,3 +6,6 @@ db/*.db.bak*
 .claude/settings.local.json
 vendor/bundle
 docs/superpowers/
+.picoruby/
+picoruby/.bundle/
+picoruby/lint/.bundle/

@@ -5,20 +5,20 @@ description: 埋め込みモデル変更後に全レコードのベクトルを�
 
 # 埋め込みベクトル再構築
 
-埋め込みモデルを変更した場合、既存レコードのベクトルが古いモデルのままになる。
-このスキルで全レコードを再ベクトル化する。
+既存の DB は、作った時のモデルのまま使い続けられる。
+このスキルで全レコードを新しいモデルへ移す。どのモデルで作ったかは `embedding_model` テーブルに記録される。
 
 ## いつ使うか
 
-- `lib/embedder.rb` の `model_name` を変更したとき
-- ONNX モデルファイルを更新したとき
+- `embeddinggemma-2` より前のモデル（`ruri-v3-310m`）で作った DB を移すとき（1回だけ）
+- `lib/embedder.rb` の `DEFAULT` を変更したとき
 - `Embedder::VECTOR_SIZE` が変わったとき（スキーマ再作成も必要、下記参照）
 
 ## 通常の再構築（次元数が同じ場合）
 
 ```bash
 cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle exec ruby scripts/rebuild_embeddings.rb
+.picoruby/bin/ruby -rbundler/setup scripts/rebuild_embeddings.rb
 ```
 
 進捗は stderr に出力される。件数が多い場合は時間がかかる。
@@ -26,7 +26,7 @@ bundle exec ruby scripts/rebuild_embeddings.rb
 ## 完了確認
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 total = s.stats[:total]
@@ -49,7 +49,7 @@ s.close
 cp db/memory.db db/memory_backup_before_migration_$(date +%Y%m%d).db
 
 # 2. memories_vec テーブルを削除して再作成
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 db = SQLite3::Database.new('db/memory.db')
 db.results_as_hash = true
@@ -64,11 +64,12 @@ db.close
 
 # 3. MemoryStore を開き直すと新しい VECTOR_SIZE でテーブルが再作成される
 # 4. 全件再ベクトル化
-bundle exec ruby scripts/rebuild_embeddings.rb
+.picoruby/bin/ruby -rbundler/setup scripts/rebuild_embeddings.rb
 ```
 
 ## 注意
 
 - 再構築中も DB は読み取り可能（WAL モード）
-- 再構築が完了するまでベクトル検索結果が混在する可能性がある
+- 新しいベクトルは最後に一度で入れ替える。それまでは古いモデルのまま検索でき、途中で止めても DB は変わらない
+- 動いている MCP サーバーは、入れ替わった後は新しいモデルを使う。再起動は要らない
 - 大規模 DB（10万件超）では数時間かかる場合がある

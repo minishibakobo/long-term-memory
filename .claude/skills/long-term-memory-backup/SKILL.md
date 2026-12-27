@@ -37,7 +37,7 @@ echo "リストア完了"
 ## リストア後の確認
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 puts s.stats.inspect

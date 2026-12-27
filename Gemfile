@@ -1,14 +1,10 @@
-# Gemfile
 source "https://rubygems.org"
 
-ruby "4.0.4"
-
+gem "mcp", "1.15.0"
+gem "onnxruntime"
 gem "sqlite3"
 gem "sqlite-vec"
-gem "mcp"
-gem "informers"
 
 group :test do
   gem "test-unit"
-  gem "rake"
 end

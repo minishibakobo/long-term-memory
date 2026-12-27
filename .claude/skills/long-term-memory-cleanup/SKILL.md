@@ -17,7 +17,7 @@ cp db/memory.db db/memory_backup_$(date +%Y%m%d_%H%M%S).db
 ## 1. 統計で全体像を把握
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 st = s.stats
@@ -33,7 +33,7 @@ s.close
 ## 2. 一覧表示（source/project 絞り込み）
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 # scope: や project: を省略すると全件
@@ -48,7 +48,7 @@ s.close
 ## 3. 特定 source をすべて一覧
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.list(scope: 'SOURCE_NAME', limit: 100).each do |r|
@@ -61,7 +61,7 @@ s.close
 ## 4. 単一エントリを削除
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.delete(ID_HERE)
@@ -73,7 +73,7 @@ s.close
 ## 5. 複数 ID をまとめて削除
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 ids = [1, 2, 3]  # 削除したい ID を列挙
@@ -88,7 +88,7 @@ s.close
 ## 6. 特定 source のエントリをすべて削除
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 rows = s.list(scope: 'SOURCE_NAME', limit: 9999)

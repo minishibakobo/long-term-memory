@@ -4,9 +4,9 @@
 
 Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長期保存し、MCP ツール経由で検索・参照できるようにするシステム。
 
-- **言語:** Ruby 4.0.1（Python 絶対禁止）
+- **言語:** Ruby。PicoRuby の上で動く。CRuby 4.1.0 は PicoRuby の build と、静的検査にだけ使う。（Python 絶対禁止）
 - **DB:** SQLite3 + sqlite-vec（FTS5 trigram + vec0 768次元）
-- **埋め込みモデル:** `mochiya98/ruri-v3-310m-onnx`（informers gem、ONNX、VECTOR_SIZE=768）
+- **埋め込みモデル:** Google の `embeddinggemma-2`（4bit の ONNX、onnxruntime gem、VECTOR_SIZE=768）。最初に使う時に取る
 - **MCP SDK:** `mcp` gem（modelcontextprotocol/ruby-sdk）
 - **テスト:** test-unit xUnit スタイル（t-wada スタイル TDD）
 
@@ -17,8 +17,9 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 ### 言語・依存
 
 - Python（`python3`、`.py`、`pip`）絶対禁止
-- gems はプロジェクト配下に閉じる: `bundle config set --local path 'vendor/bundle'`
-- すべての Ruby コマンドは `bundle exec` 経由で実行する
+- gems はプロジェクト配下に閉じる（`.bundle/config` の `vendor/bundle`）
+- PicoRuby と gem の用意は `rake runtime`、静的検査と test は `rake`、本物のモデルとの比較は `rake test:model`
+- script は `.picoruby/bin/ruby -rbundler/setup scripts/...` で実行する
 
 ### TDD
 
@@ -97,18 +98,12 @@ stats[:oldest_at]  # String (ISO8601)
 stats[:newest_at]  # String (ISO8601)
 ```
 
-### CLIで素早くDB確認する場合のStubEmbedder
+### 埋め込みモデルの切り替え
 
-ONNX モデルのロードを避けて stats/list だけ確認したいとき:
-
-```ruby
-require_relative 'lib/memory_store'
-class StubEmbedder
-  VECTOR_SIZE = 768                  # VECTOR_SIZE 定数が必須
-  def embed(t); [0.0] * 768; end
-end
-store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
-```
+- モデルは最初に埋め込みを作る時に読む。stats や list だけなら読まない
+- どのモデルで作った DB かは `embedding_model` テーブルに記録する。記録の無い DB は `ruri-v3-310m` で作った物
+- 1つの DB に2つのモデルのベクトルを混ぜない。追加と検索は、DB に記録されたモデルを使う
+- 新しいモデルへ移すのは `scripts/rebuild_embeddings.rb` だけ。全件を1つの transaction で入れ替える
 
 ---
 
@@ -116,10 +111,11 @@ store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
 
 | ファイル | 責務 |
 |---|---|
-| `lib/embedder.rb` | informers ONNX パイプライン、`embed(text)` |
+| `lib/embedder.rb` | 埋め込みモデルの取得と実行、`embed(text)`（保存する文）、`embed_query(text)`（探す文）|
+| `lib/sentence_piece.rb` | tokenizer。公式の tokenizers gem と同じ番号を返す |
 | `lib/memory_store.rb` | DB 初期化・store / search / list / delete / stats |
 | `scripts/mcp_server.rb` | MCP サーバー 3ツール定義（Store/Delete/Stats）+ 起動エントリポイント。読み取りは chiebukuro-mcp 経由 |
-| `scripts/start_mcp.sh` | Claude Desktop 用起動スクリプト（rbenv 絶対パス） |
+| `scripts/start_mcp.sh` | Claude Desktop 用起動スクリプト（`.picoruby` の PicoRuby を使う） |
 | `scripts/ingest_directory.rb` | ディレクトリ一括取り込み CLI |
 | `scripts/rebuild_embeddings.rb` | 全レコード再ベクトル化 |
 | `test/test_helper.rb` | StubEmbedder（位置重み付きハッシュ、決定論的ベクトル） |

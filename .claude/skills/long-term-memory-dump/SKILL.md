@@ -12,7 +12,7 @@ description: 長期記憶 DB を iCloud Drive へ NDJSON dump する
 
 ```bash
 cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle exec ruby scripts/dump_memories.rb
+.picoruby/bin/ruby -rbundler/setup scripts/dump_memories.rb
 ```
 
 ## 出力先確認

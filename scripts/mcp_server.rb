@@ -10,6 +10,7 @@ class LongTermMemoryStore < MCP::Tool
   description "【専用ツール: long-term-memory / 長期記憶 / LongMemory / LongTermMemory と明示的に指定された場合のみ使用すること。一般的な記憶保存・永続記憶には使わない。】記憶を長期記憶DBに保存する（Claude Desktop からの手動保存用）。summary と keywords を自動生成する。"
 
   input_schema(
+    additionalProperties: false,
     properties: {
       content: { type: "string", description: "保存するテキスト" },
       source:  { type: "string", description: "claude_desktop | obsidian など" },
@@ -34,6 +35,7 @@ class LongTermMemoryDelete < MCP::Tool
   description "【専用ツール: long-term-memory / 長期記憶 / LongMemory / LongTermMemory と明示的に指定された場合のみ使用すること。】指定 ID の長期記憶を削除する"
 
   input_schema(
+    additionalProperties: false,
     properties: {
       id: { type: "integer", description: "削除する記憶の ID" }
     },
@@ -54,7 +56,7 @@ end
 class LongTermMemoryStats < MCP::Tool
   description "【専用ツール: long-term-memory / 長期記憶 / LongMemory / LongTermMemory と明示的に指定された場合のみ使用すること。】長期記憶 DB の統計情報（総件数・source 別・最古/最新日時）を返す"
 
-  input_schema(properties: {})
+  input_schema(properties: {}, additionalProperties: false)
 
   class << self
     def call(server_context:)
@@ -68,6 +70,9 @@ class LongTermMemoryStats < MCP::Tool
 end
 
 if __FILE__ == $0
+  # 既定の trap のままだと、PicoRuby は $stdin.gets が戻るまで signal を処理しない。
+  %w[INT TERM].each { |signal| Signal.trap(signal, "SYSTEM_DEFAULT") }
+
   store  = MemoryStore.new(DB_PATH)
   server = MCP::Server.new(
     name:    "long-term-memory",
