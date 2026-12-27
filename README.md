@@ -1,43 +1,39 @@
 # long-term-memory
 
-Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長期保存し、MCP ツール経由で検索・参照できるようにするシステム。
+Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長期保存し、MCP ツール経由で検索・参照できるようにするシステム。[PicoRuby](https://github.com/picoruby/picoruby) で動く。
 
 **特徴:**
-- Ruby 製
 - SQLite FTS5（trigram）+ sqlite-vec による日本語対応ハイブリッド検索
 - RRF融合 + 時間減衰スコアリング
 - 日本語特化埋め込みモデル `mochiya98/ruri-v3-310m-onnx`（ONNX, 768次元）
 - MCP サーバー（3ツール: 書き込み専用）で Claude Code / Claude Desktop から保存・削除・統計操作
 - 読み取りは **chiebukuro-mcp** に `memory.db` を登録して使う（推奨: DB名 `long_term_memory`）
-- Claude Code PreToolUse(Skill) hook でスキル呼び出し前に関連記憶を自動注入
 - 複数 Mac 間の記憶を iCloud Drive 経由で同期（NDJSON dump/merge）
 
 ---
 
 ## 要件
 
-- Ruby 4.0.1+
-- Bundler
+- CRuby 4.1.0、git、C compiler、OpenSSL、libffi（PicoRuby の build と検査に使う。server は CRuby を使わない）
+- curl（モデルが手元に無い時の取得に使う）
 
 ---
 
 ## セットアップ
 
-新しい Mac または `git pull` 後に呼び出す:
+新しい Mac での初回と、`git pull` の後に呼び出す:
 
 ```
 /long-term-memory-register
 ```
 
-gems インストール・テスト・PreToolUse(Skill) hook の `~/.claude/settings.local.json` へのマージ・Claude Desktop MCP 登録をすべてカバーする。
+PicoRuby と gem の用意、モデルの用意、保存済みのベクトルとの比較、Claude Desktop への MCP 登録をカバーする。
 
 ---
 
 ## 保存ポリシー
 
-long-term-memory は **hook による自動キャプチャを行わない**。保存は MCP ツール（`long_term_memory_store`）経由で明示的に行う方針。ノイズを溜め込むより、残すべき記憶を意識的に選ぶ。
-
-過去には Stop hook（セッション自動保存）、PostToolUse hook（ツール操作キャプチャ）、PreToolUse hook（スキル名で記憶を事前検索）を備えていたが、いずれも削除済み。セッション保存が必要なら [claude-session-saver-mcp](https://github.com/bash0C7/claude-session-saver-mcp) を使う。
+**hook による自動キャプチャを行わない**。保存は MCP ツール（`long_term_memory_store`）経由で明示的に行う。ノイズを溜め込むより、残すべき記憶を意識的に選ぶ。セッションの保存には [claude-session-saver-mcp](https://github.com/minishibakobo/claude-session-saver-mcp) を使う。
 
 ---
 
@@ -49,25 +45,25 @@ long-term-memory は **hook による自動キャプチャを行わない**。�
 {
   "mcpServers": {
     "long-term-memory": {
-      "command": "/Users/bash/dev/src/github.com/minishibakobo/long-term-memory/scripts/start_mcp.sh"
+      "command": "/path/to/long-term-memory/scripts/start_mcp.sh"
     }
   }
 }
 ```
 
-`scripts/start_mcp.sh` で rbenv の絶対パスを使い PATH 依存を回避している。
+`scripts/start_mcp.sh` は repo の `.picoruby` の PicoRuby を使うので、`PATH` や rbenv の設定に依存しない。
 
 ---
 
 ## Claude Desktop MCP サーバー設定
 
-`~/Library/Application Support/Claude/claude_desktop_config.json` に追加済み:
+`~/Library/Application Support/Claude/claude_desktop_config.json` に追加する:
 
 ```json
 {
   "mcpServers": {
     "long-term-memory": {
-      "command": "/Users/bash/dev/src/github.com/minishibakobo/long-term-memory/scripts/start_mcp.sh"
+      "command": "/path/to/long-term-memory/scripts/start_mcp.sh"
     }
   }
 }
@@ -110,7 +106,7 @@ iCloud Drive を経由した分散記憶スタイルの同期（各 Mac が独�
 ## 初回 Obsidian vault 取り込み
 
 ```bash
-bundle exec ruby scripts/ingest_directory.rb ~/Documents/ObsidianVault \
+.picoruby/bin/ruby -rbundler/setup scripts/ingest_directory.rb ~/Documents/ObsidianVault \
   --source obsidian \
   --project my-vault
 ```
@@ -127,7 +123,7 @@ Claude Code のチャットでスキルを呼び出してメンテナンス操�
 | スキル | 用途 |
 |---|---|
 | `/long-term-memory-maintenance` | 何をしたいか伝えると適切なスキルに誘導（オーケストレーター） |
-| `/long-term-memory-register` | 新 Mac セットアップ — gems・MCP 登録 |
+| `/long-term-memory-register` | PicoRuby の用意・MCP 登録 |
 | `/long-term-memory-stats` | 統計・健全性チェック・チューニング確認 |
 | `/long-term-memory-search` | FTS5 + ベクトル + RRF スコア付き検索 |
 | `/long-term-memory-cleanup` | 不要記憶の特定・削除ワークフロー |
@@ -144,34 +140,50 @@ Claude Code のチャットでスキルを呼び出してメンテナンス操�
 
 ```
 long-term-memory/
+├── embedding/                  # gem ruri_embedding: 文をベクトルにする（ほかの repo からも使う）
 ├── lib/
-│   ├── embedder.rb             # informers ONNX 埋め込み（ruri-v3-310m-onnx, 768次元）
+│   ├── keyword_extractor.rb    # 要約とキーワード
 │   └── memory_store.rb         # SQLite DB 操作（FTS5 + sqlite-vec + ハイブリッド検索）
 ├── scripts/
 │   ├── start_mcp.sh            # Claude Desktop / Claude Code 起動用シェルスクリプト
 │   ├── mcp_server.rb           # MCP サーバー（3ツール: Store/Delete/Stats）
 │   ├── ingest_directory.rb     # ディレクトリ一括取り込み CLI
 │   ├── rebuild_embeddings.rb   # 全レコード再ベクトル化
+│   ├── check_embeddings.rb     # 保存済みのベクトルと、いまの埋め込みを比べる（読むだけ）
 │   ├── dump_memories.rb        # DB を iCloud へ NDJSON export（複数Mac同期用）
 │   ├── merge_memories.rb       # iCloud dump を DB へ取り込み（複数Mac同期用）
-│   └── analyze_memories.rb     # コサイン類似度で類似・重複記憶を検出
-├── test/
-│   ├── test_helper.rb
-│   ├── test_memory_store.rb
-│   ├── test_mcp_server.rb
-│   ├── test_ingest_directory.rb
-│   ├── test_rebuild_embeddings.rb
-│   ├── test_dump_memories.rb
-│   ├── test_merge_memories.rb
-│   ├── test_analyze_memories.rb
-│   ├── test_embedder.rb
-│   └── test_search.rb
-├── db/
-│   └── .gitkeep                # memory.db は .gitignore 対象
-├── .claude/
-│   ├── settings.json           # Claude Code MCP サーバー設定
-│   └── skills/                 # メンテナンス用スキル群（ディレクトリ形式）
-└── Gemfile
+│   ├── analyze_memories.rb     # コサイン類似度で類似・重複記憶を検出
+│   └── migrate_add_summary_keywords.rb # summary / keywords の列を足す
+├── picoruby/
+│   ├── Gemfile                 # PicoRuby を build する道具（commit を固定）
+│   └── runtime.rb              # 入力が変わった時だけ .picoruby を用意する
+├── test/                       # Development を参照
+├── db/                         # memory.db は .gitignore 対象
+├── .claude/                    # Claude Code の設定と、メンテナンス用スキル
+├── Gemfile                     # PicoRuby で動く gem
+└── Rakefile                    # .picoruby の用意と検査
+```
+
+---
+
+## 埋め込み（`embedding/`）
+
+gem `ruri_embedding` は、tokenizer.json の Unigram を Ruby で読んで文を区切り、公式の onnxruntime gem で推論する。Rust の拡張は要らない。
+
+```ruby
+require "ruri_embedding"
+
+RuriEmbedding.new.embed("文")                                # token_embeddings の平均を正規化
+RuriEmbedding.new(output: "sentence_embedding").embed("文")  # モデルが出す文のベクトルを正規化
+RuriEmbedding.new.tokenize("文")                             # token の番号の列
+```
+
+informers gem と同じ場所（`~/.cache/informers`、`XDG_CACHE_HOME` があればその下）のモデルを使い、無い file だけを取る。
+
+ほかの repo では `Gemfile` に足す。`ref` は使う commit にする。
+
+```ruby
+gem "ruri_embedding", git: "https://github.com/minishibakobo/long-term-memory", ref: "<commit>", glob: "embedding/*.gemspec"
 ```
 
 ---
@@ -183,6 +195,39 @@ long-term-memory/
 3. **RRF（Reciprocal Rank Fusion）** で両結果を融合: `score = Σ 1/(60 + rank + 1)`
 4. **時間減衰** を適用: `score × 0.5^(age_days / 30)`（30日で半減）
 5. スコア降順でソートして返す
+
+---
+
+## Development
+
+```sh
+rake runtime   # CRuby 4.1.0 で PicoRuby と gem を .picoruby に用意する
+rake           # 入力が変わっていれば用意し直し、静的検査の後、残りの test を並べて回す
+```
+
+`picoruby/runtime.rb` は、`picoruby/` の file、Ruby・compiler・library の版、compiler が読む環境変数の中身が変わった時だけ PicoRuby を build する。binary は入力の指紋を名前にして `~/.cache/picoruby-mcp-server` に置くので、同じ入力の clone や server は build し直さない。[ccache](https://ccache.dev) が `PATH` にあれば、build は違う所だけを compile する。
+
+| 検査 | 見る物 |
+| --- | --- |
+| `test/test_*.rb` | `lib` と `scripts` の class と method（PicoRuby の中で動かす） |
+| `test/embedding_test.rb` | token の列が完全に一致し、ベクトルのコサイン類似度が 0.999999 以上か。モデルの取得 |
+| `test/scripts_test.rb` | CLI の出力、終了 status、DB の中身 |
+| `test/start_test.rb` | `start_mcp.sh`: どの directory からでも起動するか |
+| `test/server_test.rb` | この server: ツール、DB に残る物、signal、同時の保存 |
+| `test/sdk_test.rb` | mcp gem が PicoRuby でも CRuby と同じに動くか |
+| `test/runtime_test.rb` | PicoRuby を作り直す条件 |
+| RuboCop（`Lint` だけ） | CRuby で動く code の誤り |
+| `mrbc -c` | PicoRuby で動く code の構文 |
+| `test/contents_test.rb` | commit する file への token や個人の path の混入と、静的検査から漏れる file |
+
+`test/golden_*.json` は、CRuby と informers gem で動かした時の結果の記録（作り方は `test/record.rb`）。test は code を写した一時の directory で動くので、`db/memory.db` に触らない。モデルは `test/support/fixture_model.rb` が作る、同じ形の小さな物を使う。本物のモデルでは `scripts/check_embeddings.rb` で確かめる。
+
+### PicoRuby の注意
+
+- `.picoruby/bin/bundle` は `PATH` の `ruby` で動く。PicoRuby の gem を入れる時は `.picoruby/bin/ruby .picoruby/bin/bundle` と呼ぶ。
+- `$stdin.gets` が待つ間は SIGTERM と SIGINT を処理しないので、server は両方を `SYSTEM_DEFAULT` にする。
+- `Digest::SHA256.hexdigest(nil)` が例外にならない。
+- `HOME` が無いと起動しない。
 
 ---
 

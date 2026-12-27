@@ -5,19 +5,20 @@ description: 不要な記憶の特定と削除。古い・重複・低品質な�
 
 # 長期記憶クリーンアップ
 
+> コマンドは repo の root で実行する。
+
 不要な記憶を特定して削除するワークフロー。**削除は不可逆なので、先にバックアップを取ること。**
 
 ## 0. 作業前にバックアップ
 
 ```bash
-cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 cp db/memory.db db/memory_backup_$(date +%Y%m%d_%H%M%S).db
 ```
 
 ## 1. 統計で全体像を把握
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 st = s.stats
@@ -33,13 +34,13 @@ s.close
 ## 2. 一覧表示（source/project 絞り込み）
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 # scope: や project: を省略すると全件
 s.list(limit: 50).each do |r|
   puts \"[#{r['id']}] #{r['source']} | #{r['project']} | #{r['created_at']}\"
-  puts \"  #{r['content'][0, 80]}\"
+  puts \"  #{r['summary'][0, 80]}\"
 end
 s.close
 "
@@ -48,11 +49,11 @@ s.close
 ## 3. 特定 source をすべて一覧
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.list(scope: 'SOURCE_NAME', limit: 100).each do |r|
-  puts \"[#{r['id']}] #{r['created_at']} #{r['content'][0, 80]}\"
+  puts \"[#{r['id']}] #{r['created_at']} #{r['summary'][0, 80]}\"
 end
 s.close
 "
@@ -61,7 +62,7 @@ s.close
 ## 4. 単一エントリを削除
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 s.delete(ID_HERE)
@@ -73,7 +74,7 @@ s.close
 ## 5. 複数 ID をまとめて削除
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 ids = [1, 2, 3]  # 削除したい ID を列挙
@@ -88,7 +89,7 @@ s.close
 ## 6. 特定 source のエントリをすべて削除
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 rows = s.list(scope: 'SOURCE_NAME', limit: 9999)
@@ -104,4 +105,4 @@ s.close
 ## 注意
 
 - バックアップファイル（`db/*.db`）は `.gitignore` 対象
-- 削除後に `rebuild-embeddings` スキルで vec テーブルを整合させる必要はない（DELETE トリガーが自動で vec を削除する）
+- 削除後に `rebuild-embeddings` スキルで vec テーブルを整合させる必要はない（`MemoryStore#delete` がベクトルも削除する）

@@ -5,30 +5,31 @@ description: iCloud Drive 上の全 Mac dump を取り込んで長期記憶を�
 
 # 長期記憶 sync（取り込み）
 
+> コマンドは repo の root で実行する。
+
 iCloud Drive 上の各 Mac の最新 NDJSON dump を読み込み、本 Mac の DB へ取り込む。
 `content_hash` による冪等処理で重複は自動スキップ。自 Mac 分も含めて取り込んでよい（ゼロからの再構築に対応）。
 
 ## 前提
 
-全台で `/memory-dump` 完了済みであること。
+全台で `/long-term-memory-dump` 完了済みであること。
 
 ## dump 対象ファイルを確認
 
 ```bash
-ls -lh "/Users/bash/Library/Mobile Documents/com~apple~CloudDocs/chiebukuro-mcp/dump/long-term-memory/"
+ls -lh "$HOME/Library/Mobile Documents/com~apple~CloudDocs/chiebukuro-mcp/dump/long-term-memory/"
 ```
 
 ## sync 実行
 
 ```bash
-cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
-bundle exec ruby scripts/merge_memories.rb
+.picoruby/bin/ruby -rbundler/setup scripts/merge_memories.rb
 ```
 
 ## 取り込み後の件数確認
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 st = s.stats

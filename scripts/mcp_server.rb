@@ -2,7 +2,6 @@ $LOAD_PATH.unshift(File.expand_path("../../lib", __FILE__))
 require "mcp"
 require "json"
 require "memory_store"
-require "embedder"
 
 DB_PATH = File.expand_path("../../db/memory.db", __FILE__).freeze
 
@@ -68,6 +67,9 @@ class LongTermMemoryStats < MCP::Tool
 end
 
 if __FILE__ == $0
+  # 既定の trap のままだと、PicoRuby は $stdin.gets が戻るまで signal を処理しない。
+  %w[INT TERM].each { |signal| Signal.trap(signal, "SYSTEM_DEFAULT") }
+
   store  = MemoryStore.new(DB_PATH)
   server = MCP::Server.new(
     name:    "long-term-memory",

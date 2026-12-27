@@ -5,12 +5,13 @@ description: 長期記憶 DB のバックアップ・リストア・古いバッ
 
 # DB バックアップ・リストア
 
+> コマンドは repo の root で実行する。
+
 `db/memory.db` はローカルファイルなので、定期バックアップを推奨する。
 
 ## バックアップ作成
 
 ```bash
-cd /Users/bash/dev/src/github.com/minishibakobo/long-term-memory
 cp db/memory.db db/memory_backup_$(date +%Y%m%d_%H%M%S).db
 echo "バックアップ完了: db/memory_backup_$(date +%Y%m%d_%H%M%S).db"
 ```
@@ -37,7 +38,7 @@ echo "リストア完了"
 ## リストア後の確認
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 s = MemoryStore.new('db/memory.db')
 puts s.stats.inspect

@@ -5,6 +5,8 @@ description: やりたいことを伝えると適切な long-term-memory スキ�
 
 # 長期記憶メンテナンス — スキル案内
 
+> コマンドは repo の root で実行する。
+
 何をしたいか教えて。適切なスキルに誘導する。
 
 ## スキル一覧
@@ -27,7 +29,7 @@ description: やりたいことを伝えると適切な long-term-memory スキ�
 ### DB 統計確認
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 store = MemoryStore.new('db/memory.db')
 puts store.stats.inspect
@@ -46,10 +48,10 @@ store.close
 ### 最近の記憶を一覧表示
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 store = MemoryStore.new('db/memory.db')
-store.list(limit: 20).each { |r| puts \"[#{r['id']}] #{r['source']} | #{r['project']} | #{r['created_at']}\n  #{r['content'][0, 80]}...\" }
+store.list(limit: 20).each { |r| puts \"[#{r['id']}] #{r['source']} | #{r['project']} | #{r['created_at']}\n  #{r['summary'][0, 80]}...\" }
 store.close
 "
 ```
@@ -57,10 +59,10 @@ store.close
 source/project で絞り込む場合:
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 store = MemoryStore.new('db/memory.db')
-store.list(scope: 'obsidian', limit: 10).each { |r| puts \"[#{r['id']}] #{r['content'][0, 80]}\" }
+store.list(scope: 'obsidian', limit: 10).each { |r| puts \"[#{r['id']}] #{r['summary'][0, 80]}\" }
 store.close
 "
 ```
@@ -68,10 +70,10 @@ store.close
 ### 記憶を検索
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 store = MemoryStore.new('db/memory.db')
-store.search(query: 'YOUR_QUERY', limit: 5).each { |r| puts \"[#{r['id']}] score=#{r['score'].round(4)} | #{r['content'][0, 80]}\" }
+store.search(query: 'YOUR_QUERY', limit: 5).each { |r| puts \"[#{r['id']}] score=#{r['score'].round(4)} | #{r['summary'][0, 80]}\" }
 store.close
 "
 ```
@@ -81,7 +83,7 @@ store.close
 ID を確認してから削除する:
 
 ```bash
-bundle exec ruby -e "
+.picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
 store = MemoryStore.new('db/memory.db')
 store.delete(ID_HERE)
@@ -95,7 +97,7 @@ store.close
 ベクトル類似度を使って重複・類似グループを検出する。読み取り専用、DB変更なし。
 
 ```bash
-bundle exec ruby scripts/analyze_memories.rb
+.picoruby/bin/ruby -rbundler/setup scripts/analyze_memories.rb
 ```
 
 オプション:
@@ -108,7 +110,7 @@ bundle exec ruby scripts/analyze_memories.rb
 ### ディレクトリ一括取り込み
 
 ```bash
-bundle exec ruby scripts/ingest_directory.rb /path/to/directory --source obsidian --project my-vault
+.picoruby/bin/ruby -rbundler/setup scripts/ingest_directory.rb /path/to/directory --source obsidian --project my-vault
 ```
 
 オプション:
@@ -121,15 +123,23 @@ bundle exec ruby scripts/ingest_directory.rb /path/to/directory --source obsidia
 埋め込みモデルを変更したあとは全レコードの再ベクトル化が必要:
 
 ```bash
-bundle exec ruby scripts/rebuild_embeddings.rb
+.picoruby/bin/ruby -rbundler/setup scripts/rebuild_embeddings.rb
 ```
 
 進捗は stderr に出力される。大規模 DB では時間がかかる。
 
+### 埋め込みの確認（DB は読むだけ）
+
+保存済みのベクトルと、いまの埋め込みが作るベクトルを比べる:
+
+```bash
+.picoruby/bin/ruby -rbundler/setup scripts/check_embeddings.rb
+```
+
 ### MCP サーバー起動確認
 
 ```bash
-echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | bundle exec ruby scripts/mcp_server.rb
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | scripts/start_mcp.sh
 ```
 
 ### DB バックアップ
