@@ -19,11 +19,11 @@ module RebuildEmbeddings
       embed_text = "#{summary} #{keywords.join(' ')}"
       embedding  = embedder.embed(embed_text)
       blob = embedding.pack("f*")
-      store.db.execute("DELETE FROM memories_vec WHERE memory_id = ?", [id])
-      store.db.execute(
-        "INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)",
-        [id, blob]
-      )
+      # 途中で止まっても、元のベクトルを失わない。
+      store.db.transaction do
+        store.db.execute("DELETE FROM memories_vec WHERE memory_id = ?", [id])
+        store.db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [id, blob])
+      end
       on_progress&.call("rebuilt embedding: id=#{id}")
     end
   end

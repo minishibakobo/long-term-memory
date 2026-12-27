@@ -33,6 +33,13 @@ class TestRebuildEmbeddings < Test::Unit::TestCase
     assert_equal old_blob, new_blob, "embedding should be restored to correct value"
   end
 
+  def test_rebuild_keeps_the_old_vector_when_the_new_one_is_refused
+    before = @store.db.execute("SELECT memory_id, embedding FROM memories_vec ORDER BY memory_id")
+    def @embedder.embed(_text) = [1.0]
+    assert_raise(SQLite3::SQLException) { RebuildEmbeddings.run(store: @store, embedder: @embedder) }
+    assert_equal before, @store.db.execute("SELECT memory_id, embedding FROM memories_vec ORDER BY memory_id")
+  end
+
   def test_rebuild_reports_progress
     messages = []
     RebuildEmbeddings.run(store: @store, embedder: @embedder) { |msg| messages << msg }

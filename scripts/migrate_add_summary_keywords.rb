@@ -49,13 +49,15 @@ while offset < total
     keywords      = KeywordExtractor.extract(content)
     keywords_json = JSON.generate(keywords)
 
-    db.execute("UPDATE memories SET summary = ?, keywords = ? WHERE id = ?", [summary, keywords_json, id])
-
     embed_text     = "#{summary} #{keywords.join(' ')}"
     embedding      = embedder.embed(embed_text)
     embedding_blob = embedding.pack("f*")
-    db.execute("DELETE FROM memories_vec WHERE memory_id = ?", [id])
-    db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [id, embedding_blob])
+    # 途中で止まっても、要約とベクトルが食い違わない。
+    db.transaction do
+      db.execute("UPDATE memories SET summary = ?, keywords = ? WHERE id = ?", [summary, keywords_json, id])
+      db.execute("DELETE FROM memories_vec WHERE memory_id = ?", [id])
+      db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [id, embedding_blob])
+    end
 
     processed += 1
     print "." if (processed % 10).zero?
