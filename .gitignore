@@ -9,3 +9,6 @@ db/*.db.bak*
 .claude/settings.local.json
 docs/superpowers/
 vendor/
+!test/.bundle/
+test/.bundle/*
+!test/.bundle/config
