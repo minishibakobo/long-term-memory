@@ -190,7 +190,7 @@ gem "ruri_embedding", git: "https://github.com/minishibakobo/long-term-memory", 
 
 ## 検索の仕組み
 
-1. **FTS5 trigram** でクエリに部分一致するレコードを取得（日本語3文字以上に対応）
+1. **FTS5 trigram** でクエリに部分一致するレコードを取得（3文字以上の語。記号や `AND` も文字として扱う）
 2. **sqlite-vec** でクエリの埋め込みに近いベクトルを取得
 3. **RRF（Reciprocal Rank Fusion）** で両結果を融合: `score = Σ 1/(60 + rank + 1)`
 4. **時間減衰** を適用: `score × 0.5^(age_days / 30)`（30日で半減）
