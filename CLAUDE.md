@@ -62,13 +62,12 @@ MCP::Tool::Response.new([{ type: "text", text: "..." }], error: true)
 `tokenize='trigram'` を使用（3文字以上の部分一致）。
 2文字以下の検索語は FTS5 にヒットしないのでテストに注意。
 
-`MemoryStore#search` は FTS5 に渡す前にクエリの演算子文字を除去する:
+`MemoryStore#search` は、クエリから演算子の文字を除き、残りを語ごとに `"` で囲んで FTS5 に渡す。
+`dotfiles-status`・`what's`・`memory_store.rb`・`AND` をそのまま渡しても安全。
 
-```ruby
-fts_query = query.gsub(/[-+*^"()]/, ' ').squeeze(' ').strip
-```
+### ベクトル検索
 
-ハイフン付きスキル名（例: `"dotfiles-status"`）をそのまま渡しても安全。
+sqlite-vec に `<->` は無い。`WHERE embedding MATCH ? AND k = ?` を使い、絞り込みは `memory_id IN (...)` で近い順に取る前に行う。`k` の上限は 4096。
 
 ### content_hash による冪等性
 

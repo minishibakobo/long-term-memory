@@ -7,6 +7,9 @@ require "ruri_embedding"
 require_relative "keyword_extractor"
 
 class MemoryStore
+  # sqlite-vec が1度に返せる件数の上限。
+  MAX_NEIGHBORS = 4096
+
   attr_reader :db
 
   def initialize(db_path, embedder: nil)
@@ -57,6 +60,8 @@ class MemoryStore
   end
 
   def search(query:, scope: nil, project: nil, limit: 5)
+    return [] if query.strip.empty?
+
     conditions = []
     condition_params = []
     if scope
@@ -67,38 +72,10 @@ class MemoryStore
       conditions << "m.project = ?"
       condition_params << project
     end
-    where_clause = conditions.empty? ? "" : "AND #{conditions.join(' AND ')}"
+    where_clause = conditions.map { |condition| "AND #{condition}" }.join(" ")
 
-    fts_ids = begin
-      fts_query = query.gsub(/[-+*^"()]/, ' ').squeeze(' ').strip
-      @db.execute(<<~SQL, [fts_query] + condition_params + [limit * 2])
-        SELECT m.id
-        FROM memories m
-        JOIN memories_fts ON memories_fts.rowid = m.id
-        WHERE memories_fts MATCH ? #{where_clause}
-        ORDER BY rank
-        LIMIT ?
-      SQL
-    rescue SQLite3::Exception
-      []
-    end
-
-    query_blob = @embedder.embed(query).pack("f*")
-    vec_rows = begin
-      if conditions.empty?
-        @db.execute(
-          "SELECT mv.memory_id, mv.distance FROM memories_vec mv ORDER BY mv.embedding <-> ? LIMIT ?",
-          [query_blob, limit * 2]
-        )
-      else
-        @db.execute(
-          "SELECT mv.memory_id, mv.distance FROM memories_vec mv JOIN memories m ON m.id = mv.memory_id WHERE 1=1 #{where_clause} ORDER BY mv.embedding <-> ? LIMIT ?",
-          condition_params + [query_blob, limit * 2]
-        )
-      end
-    rescue SQLite3::Exception
-      []
-    end
+    fts_ids  = search_text(query, where_clause, condition_params, limit * 2)
+    vec_rows = search_vectors(query, where_clause, condition_params, limit * 2)
 
     k = 60
     scores = Hash.new(0.0)
@@ -224,6 +201,31 @@ class MemoryStore
   end
 
   private
+
+  # 語ごとに引用符で囲む。囲まないと、FTS5 は記号や AND を検索式として読み、error にする。
+  def search_text(query, where_clause, params, limit)
+    words = query.gsub(/[-+*^"()\0]/, " ").split
+    return [] if words.empty?
+    @db.execute(<<~SQL, [words.map { |word| "\"#{word}\"" }.join(" ")] + params + [limit])
+      SELECT m.id
+      FROM memories m
+      JOIN memories_fts ON memories_fts.rowid = m.id
+      WHERE memories_fts MATCH ? #{where_clause}
+      ORDER BY rank
+      LIMIT ?
+    SQL
+  end
+
+  # 絞り込みに合う記憶の中で近い順に取る。
+  def search_vectors(query, where_clause, params, limit)
+    filter = where_clause.empty? ? "" : "AND memory_id IN (SELECT m.id FROM memories m WHERE 1=1 #{where_clause})"
+    @db.execute(<<~SQL, [@embedder.embed(query).pack("f*"), [limit, MAX_NEIGHBORS].min] + params)
+      SELECT memory_id, distance
+      FROM memories_vec
+      WHERE embedding MATCH ? AND k = ? #{filter}
+      ORDER BY distance
+    SQL
+  end
 
   def setup_extensions
     @db.enable_load_extension(true)

@@ -5,6 +5,8 @@
 #   BUNDLE_GEMFILE=<mcp 1.15.0 と informers 1.2.1 と sqlite-vec と sqlite3 の Gemfile> bundle exec ruby test/record.rb <directory> [組の種類...]
 #
 # server の組は、当時の mcp 0.10.0 で動かした応答とも同じ。違うのは、mcp 1.15.0 が tools/list の inputSchema に足す $schema だけ。
+# scripts の組は、<directory> の lib/memory_store.rb の search を今の物に替えて記録した。元の search は、
+# sqlite-vec に無い <-> を使うのでベクトル検索が働かず、記号のあるクエリでは全文検索も働かない。
 Encoding.default_external = Encoding::UTF_8
 require_relative "support/embedding_cases"
 require_relative "support/script_cases"
