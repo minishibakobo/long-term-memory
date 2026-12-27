@@ -50,7 +50,8 @@ namespace :test do
   # PicoRuby で動かす program の外からの振る舞い: 埋め込み、CLI、起動、server、SDK。
   task programs: :compile do
     layers = %w[embedding scripts start sdk].map { "-r./test/#{it}_test.rb" }
-    ruby(*layers, "test/server_test.rb", "--parallel=thread")
+    # locale の無い環境でも同じに読む。-r の後では、file の中の Encoding.default_external= は残らない。
+    ruby("-EUTF-8", *layers, "test/server_test.rb", "--parallel=thread")
   end
 
   desc "本物の model を取り、CRuby で動かした答えと比べる"
