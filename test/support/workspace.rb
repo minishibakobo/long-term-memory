@@ -88,6 +88,6 @@ class Workspace
   def lines(text)
     text = text.dup.force_encoding("UTF-8").gsub(@base, "<base>").gsub(/#{Regexp.escape(Socket.gethostname)}(?=_\d{8}T\d{6}|\))/, "<host>")
     text = text.gsub(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=[+-]\d\d:\d\d)/, "<time>").gsub(/(?<=_)\d{8}T\d{6}/, "<time>").gsub(/(?<=: )\d+ms$/, "<time>ms")
-    text.lines(chomp: true).reject { it.match?(/\A\s+(?:\d+: )?from /) }.map { it.sub(/\A\S+:\d+:in ['`].*?': /, "") }
+    text.lines(chomp: true).reject { it.match?(/\A\s+(?:\d+: )?from /) }.map { it.sub(/\A.+?:\d+:in ['`].*?': /, "") }
   end
 end
