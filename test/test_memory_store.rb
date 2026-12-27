@@ -1,3 +1,5 @@
+require "tmpdir"
+require "fileutils"
 require_relative "test_helper"
 
 class TestMemoryStoreSchema < Test::Unit::TestCase
@@ -208,5 +210,80 @@ class TestMemoryStoreResponseFormat < Test::Unit::TestCase
   def test_get_returns_nil_for_missing_id
     result = @store.get(99999)
     assert_nil result
+  end
+end
+
+# 途中で失敗しても、記憶とそのベクトルが片方だけ残らないこと。
+class TestMemoryStoreConsistency < Test::Unit::TestCase
+  # 埋め込む前に、渡された処理を1度だけ行う。
+  class InterruptedEmbedder < StubEmbedder
+    attr_accessor :interruption
+
+    def embed(text)
+      action, @interruption = @interruption, nil
+      action&.call
+      super
+    end
+  end
+
+  def setup
+    @directory = Dir.mktmpdir
+    @path = File.join(@directory, "memory.db")
+    @embedder = InterruptedEmbedder.new
+    @store = MemoryStore.new(@path, embedder: @embedder)
+  end
+
+  def teardown
+    @store.close
+    FileUtils.rm_rf(@directory)
+  end
+
+  def counts
+    %w[memories memories_vec memories_fts].map { |table| @store.db.execute("SELECT COUNT(*) AS c FROM #{table}").first["c"] }
+  end
+
+  def vector(id)
+    @store.db.execute("SELECT embedding FROM memories_vec WHERE memory_id = ?", [id]).first&.fetch("embedding")
+  end
+
+  def test_failed_embedding_leaves_nothing_and_can_be_retried
+    @embedder.interruption = -> { raise "stopped" }
+    assert_raise(RuntimeError) { @store.store(content: "途中で止まる記憶", source: "test") }
+    assert_equal [0, 0, 0], counts
+    @store.store(content: "途中で止まる記憶", source: "test")
+    assert_equal [1, 1, 1], counts
+  end
+
+  def test_failed_vector_insert_leaves_nothing
+    def @embedder.embed(_text) = [1.0]
+    assert_raise(SQLite3::SQLException) { @store.store(content: "次元の違う記憶", source: "test") }
+    assert_equal [0, 0, 0], counts
+  end
+
+  def test_storing_again_restores_a_missing_vector
+    id = @store.store(content: "Rubyのブロックとクロージャ", source: "test")
+    before = vector(id)
+    @store.db.execute("DELETE FROM memories_vec")
+    assert_equal id, @store.store(content: "Rubyのブロックとクロージャ", source: "other")
+    assert_equal before, vector(id)
+    assert_equal [1, 1, 1], counts
+  end
+
+  def test_restored_vector_uses_the_saved_summary_and_keywords
+    id = @store.store(content: "Rubyのブロックとクロージャ", source: "test")
+    @store.db.execute("UPDATE memories SET summary = '要約', keywords = '[\"語\"]'")
+    @store.db.execute("DELETE FROM memories_vec")
+    @store.store(content: "Rubyのブロックとクロージャ", source: "test")
+    assert_equal StubEmbedder.new.embed("要約 語").pack("f*"), vector(id)
+  end
+
+  def test_same_memory_stored_by_another_server_meanwhile
+    other = MemoryStore.new(@path, embedder: StubEmbedder.new)
+    other_id = nil
+    @embedder.interruption = -> { other_id = other.store(content: "同時の記憶", source: "other") }
+    assert_equal @store.store(content: "同時の記憶", source: "test"), other_id
+    assert_equal [1, 1, 1], counts
+  ensure
+    other&.close
   end
 end

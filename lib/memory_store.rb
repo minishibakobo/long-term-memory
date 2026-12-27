@@ -31,32 +31,27 @@ class MemoryStore
     raise TypeError, "no implicit conversion of #{content.inspect} into String" unless content.is_a?(String)
     content_hash = Digest::SHA256.hexdigest(content)
 
-    existing = @db.execute(
-      "SELECT id FROM memories WHERE content_hash = ?", [content_hash]
-    ).first
-    return existing["id"] if existing
+    existing = find_by_hash(content_hash)
+    return existing["id"] if existing && vector?(existing["id"])
 
-    summary       = KeywordExtractor.summarize(content)
-    keywords      = KeywordExtractor.extract(content)
-    keywords_json = JSON.generate(keywords)
-    tags_json     = tags ? JSON.generate(tags) : nil
-    created_at    = Time.now.iso8601
+    summary   = existing&.fetch("summary") || KeywordExtractor.summarize(content)
+    keywords  = existing&.fetch("keywords") ? JSON.parse(existing["keywords"]) : KeywordExtractor.extract(content)
+    embedding = @embedder.embed("#{summary} #{keywords.join(' ')}").pack("f*")
 
-    @db.execute(
-      "INSERT INTO memories (content, source, project, tags, content_hash, created_at, summary, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      [content, source, project, tags_json, content_hash, created_at, summary, keywords_json]
-    )
-    id = @db.last_insert_row_id
-
-    embed_text     = "#{summary} #{keywords.join(' ')}"
-    embedding      = @embedder.embed(embed_text)
-    embedding_blob = embedding.pack("f*")
-    @db.execute(
-      "INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)",
-      [id, embedding_blob]
-    )
-
-    id
+    # 埋め込みを先に済ませ、記憶とベクトルを一緒に書く。どこで止まっても片方だけは残らない。
+    # 埋め込む間にほかの server が同じ記憶を書くことがあるので、書く前にもう一度探す。
+    @db.transaction(:immediate) do
+      id = find_by_hash(content_hash)&.fetch("id")
+      unless id
+        @db.execute(
+          "INSERT INTO memories (content, source, project, tags, content_hash, created_at, summary, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          [content, source, project, tags ? JSON.generate(tags) : nil, content_hash, Time.now.iso8601, summary, JSON.generate(keywords)]
+        )
+        id = @db.last_insert_row_id
+      end
+      @db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [id, embedding]) unless vector?(id)
+      id
+    end
   end
 
   def search(query:, scope: nil, project: nil, limit: 5)
@@ -201,6 +196,14 @@ class MemoryStore
   end
 
   private
+
+  def find_by_hash(content_hash)
+    @db.execute("SELECT id, summary, keywords FROM memories WHERE content_hash = ?", [content_hash]).first
+  end
+
+  def vector?(id)
+    !@db.execute("SELECT memory_id FROM memories_vec WHERE memory_id = ?", [id]).empty?
+  end
 
   # 語ごとに引用符で囲む。囲まないと、FTS5 は記号や AND を検索式として読み、error にする。
   def search_text(query, where_clause, params, limit)
