@@ -8,7 +8,7 @@ class ServerTest < GoldenTestCase
   SERVER = "scripts/mcp_server.rb"
 
   compare_with("server", ServerCases.all) do |lines|
-    Workspace.open { |workspace| [workspace.run(SERVER, input: Messages.lines(lines)), workspace.database] }
+    Workspace.open(old_model: true) { |workspace| [workspace.run(SERVER, input: Messages.lines(lines)), workspace.database] }
   end
 
   # 動いている server に1行ずつ送り、1行ずつ受け取る。
@@ -52,7 +52,7 @@ class ServerTest < GoldenTestCase
   end
 
   test "localeの無い環境でも同じ" do
-    Workspace.open(environment: { "LANG" => nil, "LC_ALL" => "C" }) do |workspace|
+    Workspace.open(environment: { "LANG" => nil, "LC_ALL" => "C" }, old_model: true) do |workspace|
       golden = JSON.parse(File.read(File.join(__dir__, "golden_server.json"))).fetch("store characters")
       assert_same_result(golden, [workspace.run(SERVER, input: Messages.lines(ServerCases.all.fetch("store characters"))), workspace.database])
     end

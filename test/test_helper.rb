@@ -5,7 +5,11 @@ require_relative "../lib/memory_store"
 
 # テスト用スタブ埋め込み器。モデルロードを省いて高速化する
 class StubEmbedder
-  VECTOR_SIZE = RuriEmbedding::VECTOR_SIZE
+  VECTOR_SIZE = Embedder::VECTOR_SIZE
+
+  def name = "stub"
+
+  def embed_query(text) = embed(text)
 
   def embed(text)
     # テキストのハッシュ値から決定論的なベクトルを生成

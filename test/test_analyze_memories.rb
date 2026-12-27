@@ -2,7 +2,7 @@ require_relative "test_helper"
 require_relative "../scripts/analyze_memories"
 
 # 常に同一ベクトルを返す — 異なるコンテンツでも類似グループ検出テストに使う
-class ConstantEmbedder
+class ConstantEmbedder < StubEmbedder
   VECTOR_SIZE = StubEmbedder::VECTOR_SIZE
   def embed(_text)
     [1.0] + [0.0] * (VECTOR_SIZE - 1)

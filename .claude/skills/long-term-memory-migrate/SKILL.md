@@ -24,11 +24,7 @@ description: long-term-memory DBのマイグレーション手順とメンテナ
     .picoruby/bin/ruby -rbundler/setup -e "
     \$LOAD_PATH.unshift('lib')
     require 'memory_store'
-    class StubEmbedder
-      VECTOR_SIZE = 768
-      def embed(t); [0.0] * 768; end
-    end
-    store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
+    store = MemoryStore.new('db/memory.db')
     puts store.stats.inspect
     row = store.db.execute('SELECT id, summary, keywords FROM memories LIMIT 1').first
     puts row.inspect

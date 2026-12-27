@@ -1,11 +1,11 @@
 require "fileutils"
 require "json"
 
-# mochiya98/ruri-v3-310m-onnx と同じ形の小さな model。tokenizer.json の部品の種類、ONNX の入出力の名前と型、次元が同じ。
+# ruri-v3 と同じ形の小さな model。tokenizer.model の形、ONNX の入出力の名前と型、次元が同じ。
+# 記録 (golden_*.json) を取った時の model と、語の番号も重みも同じ。
 # 語彙は CORPUS に出る語だけ、重みは式で決まる数で、意味は持たない。
 module FixtureModel
-  NAME = "mochiya98/ruri-v3-310m-onnx".freeze
-  MAX_LENGTH = 512
+  NAME = "ruri-v3-310m".freeze
   WIDTH = 768
   INNER = 16
   CORPUS = [
@@ -18,52 +18,24 @@ module FixtureModel
 
   module_function
 
-  # cache の directory の下に、informers gem と同じ配置で書く。
-  def write(cache)
-    directory = File.join(cache, "informers", NAME)
-    files.each do |name, content|
-      path = File.join(directory, name)
-      FileUtils.mkdir_p(File.dirname(path))
-      File.binwrite(path, content)
-    end
-    directory
+  # Embedder が model を置く directory の下に書く。
+  def write(models)
+    directory = File.join(models, NAME)
+    FileUtils.mkdir_p(directory)
+    File.binwrite(File.join(directory, "tokenizer.model"), tokenizer)
+    File.write(File.join(directory, "scores.json"), JSON.generate(vocabulary.map(&:last)))
+    File.binwrite(File.join(directory, "model_quantized.onnx"), onnx(vocabulary.size + 4))
   end
 
-  def files
-    @files ||= {
-      "config.json" => JSON.generate("model_type" => "modernbert"),
-      "tokenizer_config.json" => JSON.generate("model_max_length" => MAX_LENGTH, "tokenizer_class" => "PreTrainedTokenizer"),
-      "tokenizer.json" => JSON.generate(tokenizer),
-      "onnx/model_quantized.onnx" => onnx(vocabulary.size + 4)
-    }
-  end
-
+  # 1: Unigram
   def tokenizer
-    added = SPECIAL.each_with_index.map { |content, id| added_token(id, content, "special" => true, "lstrip" => content == "<mask>") }
-    size = vocabulary.size
-    added << added_token(size, "[単語]", "single_word" => true, "normalized" => true)
-    added << added_token(size + 1, "[右]", "rstrip" => true)
-    added << added_token(size + 2, "[右]左", "normalized" => true)
-    added << added_token(size + 3, "[単語]録", "normalized" => true)
-    {
-      "version" => "1.0", "truncation" => nil, "padding" => nil, "added_tokens" => added, "normalizer" => nil,
-      "pre_tokenizer" => { "type" => "Metaspace", "replacement" => "▁", "prepend_scheme" => "never", "split" => false },
-      "post_processor" => {
-        "type" => "TemplateProcessing",
-        "single" => [special_token("<s>"), { "Sequence" => { "id" => "A", "type_id" => 0 } }, special_token("</s>")],
-        "pair" => [special_token("<s>"), { "Sequence" => { "id" => "A", "type_id" => 0 } }, special_token("</s>"), { "Sequence" => { "id" => "B", "type_id" => 1 } }],
-        "special_tokens" => { "<s>" => { "id" => "<s>", "ids" => [1], "tokens" => ["<s>"] }, "</s>" => { "id" => "</s>", "ids" => [2], "tokens" => ["</s>"] } }
-      },
-      "decoder" => nil,
-      "model" => { "type" => "Unigram", "unk_id" => 0, "vocab" => vocabulary, "byte_fallback" => true }
-    }
+    @tokenizer ||= Proto.message do |model|
+      vocabulary.each do |piece, score|
+        model.bytes(1, Proto.message { |p| p.bytes(1, piece); p.float(2, score); p.varint(3, 1) })
+      end
+      model.bytes(2, Proto.message { |trainer| trainer.varint(3, 1) })
+    end
   end
-
-  def added_token(id, content, flags)
-    { "id" => id, "content" => content, "single_word" => false, "lstrip" => false, "rstrip" => false, "normalized" => false, "special" => false }.merge(flags)
-  end
-
-  def special_token(name) = { "SpecialToken" => { "id" => name, "type_id" => 0 } }
 
   # 5文字までの語を間引いて並べる。score は粗い段にして同点を作る。
   def vocabulary
@@ -78,7 +50,7 @@ module FixtureModel
     end
   end
 
-  # token_embeddings[i] = tanh((語の vector の i までの和) * 重み)、sentence_embedding はその最大値。
+  # token_embeddings[i] = tanh((語の vector の i までの和) * 重み)、sentence_embedding はその平均。
   def onnx(tokens)
     floats = ->(count, seed) { Array.new(count) { |n| Math.sin((n + 1) * seed) }.pack("e*") }
     graph = Proto.message do |g|
@@ -89,7 +61,7 @@ module FixtureModel
       g.bytes 1, node(%w[attention_mask], %w[mask], "Cast", attribute("to", 1))
       g.bytes 1, node(%w[mask last], %w[mask_column], "Unsqueeze")
       g.bytes 1, node(%w[shaped mask_column], %w[token_embeddings], "Mul")
-      g.bytes 1, node(%w[token_embeddings axis], %w[sentence_embedding], "ReduceMax", attribute("keepdims", 0))
+      g.bytes 1, node(%w[token_embeddings axis], %w[sentence_embedding], "ReduceMean", attribute("keepdims", 0))
       g.bytes 2, "fixture"
       g.bytes 5, tensor("embedding", 1, [tokens, INNER], floats.(tokens * INNER, 1.7))
       g.bytes 5, tensor("weight", 1, [INNER, WIDTH], floats.(INNER * WIDTH, 0.9))
@@ -158,6 +130,8 @@ module FixtureModel
     end
 
     def varint(field, value) = @data << encode(field << 3) << encode(value)
+
+    def float(field, value) = @data << encode((field << 3) | 5) << [value].pack("e")
 
     def bytes(field, value) = @data << encode((field << 3) | 2) << encode(value.bytesize) << value.b
 

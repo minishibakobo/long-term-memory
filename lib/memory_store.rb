@@ -3,7 +3,7 @@ require "sqlite_vec"
 require "json"
 require "digest"
 require "time"
-require "ruri_embedding"
+require_relative "embedder"
 require_relative "keyword_extractor"
 
 class MemoryStore
@@ -16,7 +16,9 @@ class MemoryStore
     @db = SQLite3::Database.new(db_path)
     @db.results_as_hash = true
     @db.busy_timeout = 5000
-    @embedder = embedder || RuriEmbedding.new
+    # 渡さなければ、この DB のベクトルを作った model を使う。
+    @embedder = embedder
+    @embedders = {}
     setup_extensions
     setup_pragmas
     create_schema
@@ -32,23 +34,29 @@ class MemoryStore
     existing = find_by_hash(content_hash)
     return existing["id"] if existing && vector?(existing["id"])
 
-    summary   = existing&.fetch("summary") || KeywordExtractor.summarize(content)
-    keywords  = existing&.fetch("keywords") ? JSON.parse(existing["keywords"]) : KeywordExtractor.extract(content)
-    embedding = @embedder.embed("#{summary} #{keywords.join(' ')}").pack("f*")
+    summary  = existing&.fetch("summary") || KeywordExtractor.summarize(content)
+    keywords = existing&.fetch("keywords") ? JSON.parse(existing["keywords"]) : KeywordExtractor.extract(content)
 
     # 埋め込みを先に済ませ、記憶とベクトルを一緒に書く。どこで止まっても片方だけは残らない。
-    # 埋め込む間にほかの server が同じ記憶を書くことがあるので、書く前にもう一度探す。
-    @db.transaction(:immediate) do
-      id = find_by_hash(content_hash)&.fetch("id")
-      unless id
-        @db.execute(
-          "INSERT INTO memories (content, source, project, tags, content_hash, created_at, summary, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-          [content, source, project, tags ? JSON.generate(tags) : nil, content_hash, Time.now.iso8601, summary, JSON.generate(keywords)]
-        )
-        id = @db.last_insert_row_id
+    # 埋め込む間に rebuild が model を替えたら、ベクトルを作り直す。
+    loop do
+      embedder  = current_embedder
+      embedding = embedder.embed("#{summary} #{keywords.join(' ')}").pack("f*")
+      id = @db.transaction(:immediate) do
+        next unless embedder.equal?(current_embedder)
+        # 埋め込む間にほかの server が同じ記憶を書くことがあるので、書く前にもう一度探す。
+        id = find_by_hash(content_hash)&.fetch("id")
+        unless id
+          @db.execute(
+            "INSERT INTO memories (content, source, project, tags, content_hash, created_at, summary, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [content, source, project, tags ? JSON.generate(tags) : nil, content_hash, Time.now.iso8601, summary, JSON.generate(keywords)]
+          )
+          id = @db.last_insert_row_id
+        end
+        @db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [id, embedding]) unless vector?(id)
+        id
       end
-      @db.execute("INSERT INTO memories_vec(memory_id, embedding) VALUES (?, ?)", [id, embedding]) unless vector?(id)
-      id
+      return id if id
     end
   end
 
@@ -195,6 +203,12 @@ class MemoryStore
 
   private
 
+  def current_embedder
+    return @embedder if @embedder
+    name = Embedder.model_of(@db, "memories_vec")
+    @embedders[name] ||= Embedder.new(name)
+  end
+
   def find_by_hash(content_hash)
     @db.execute("SELECT id, summary, keywords FROM memories WHERE content_hash = ?", [content_hash]).first
   end
@@ -220,7 +234,7 @@ class MemoryStore
   # 絞り込みに合う記憶の中で近い順に取る。
   def search_vectors(query, where_clause, params, limit)
     filter = where_clause.empty? ? "" : "AND memory_id IN (SELECT m.id FROM memories m WHERE 1=1 #{where_clause})"
-    @db.execute(<<~SQL, [@embedder.embed(query).pack("f*"), [limit, MAX_NEIGHBORS].min] + params)
+    @db.execute(<<~SQL, [current_embedder.embed_query(query).pack("f*"), [limit, MAX_NEIGHBORS].min] + params)
       SELECT memory_id, distance
       FROM memories_vec
       WHERE embedding MATCH ? AND k = ? #{filter}
@@ -270,11 +284,10 @@ class MemoryStore
       )
     SQL
 
-    vector_size = @embedder.class::VECTOR_SIZE
     @db.execute(<<~SQL)
       CREATE VIRTUAL TABLE IF NOT EXISTS memories_vec USING vec0(
         memory_id INTEGER PRIMARY KEY,
-        embedding FLOAT[#{vector_size}]
+        embedding FLOAT[#{Embedder::VECTOR_SIZE}]
       )
     SQL
 
@@ -293,5 +306,7 @@ class MemoryStore
             VALUES ('delete', old.id, old.content, COALESCE(old.tags, ''));
         END
     SQL
+
+    Embedder.record_model_once(@db, "memories_vec", default: @embedder ? @embedder.name : Embedder::DEFAULT)
   end
 end

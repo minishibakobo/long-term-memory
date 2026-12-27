@@ -6,7 +6,7 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 
 - **言語:** Ruby。動かすのは PicoRuby、build と検査は CRuby 4.1.0（Python 絶対禁止）
 - **DB:** SQLite3 + sqlite-vec（FTS5 trigram + vec0 768次元）
-- **埋め込みモデル:** `mochiya98/ruri-v3-310m-onnx`（`embedding/` の gem `ruri_embedding`、onnxruntime gem、VECTOR_SIZE=768）
+- **埋め込みモデル:** Google の `embeddinggemma-2`（4bit の ONNX、onnxruntime gem、VECTOR_SIZE=768）。以前の DB は `ruri-v3-310m` のまま使える
 - **MCP SDK:** `mcp` gem（modelcontextprotocol/ruby-sdk）
 - **テスト:** test-unit（t-wada スタイル TDD）。層の分け方は README.md の Development
 
@@ -19,7 +19,7 @@ Claude Code / Claude Desktop のやりとりを SQLite + ベクトル DB に長�
 - Python（`python3`、`.py`、`pip`）絶対禁止
 - `rake runtime` が PicoRuby と gem を `.picoruby` に用意する。`rake` は静的検査と全テスト
 - アプリの Ruby コマンドは `.picoruby/bin/ruby -rbundler/setup` で実行する（CRuby で動かさない）
-- `lib`・`scripts`・`embedding/lib`・`test/test_*.rb` は PicoRuby、`test/*_test.rb`・`Rakefile`・`picoruby/` は CRuby で動く
+- `lib`・`scripts`・`test/test_*.rb` は PicoRuby、`test/*_test.rb`・`Rakefile`・`picoruby/` は CRuby で動く
 
 ### TDD
 
@@ -86,10 +86,13 @@ embedding.pack("f*")   # float配列 → blob
 Time.now.iso8601   # RFC 3339（タイムゾーンオフセットにコロンあり）
 ```
 
-### 埋め込みの互換
+### 埋め込みモデル
 
-既存 DB のベクトルを作り直さないので、`ruri_embedding` は同じ文に同じ token の列とベクトルを返し続けること。
-変更したら `rake` と、本物のモデルと DB での `scripts/check_embeddings.rb` で確かめる。
+- どのモデルで作った DB かは `embedding_model` テーブルに記録する。記録の無い DB は `ruri-v3-310m`
+- 追加と検索は、DB に記録されたモデルを使う（`MemoryStore#current_embedder`）。モデルを替えるのは `scripts/rebuild_embeddings.rb` だけ
+- 保存する文は `embed`、探す文は `embed_query`。前に付ける言葉が違う
+- 同じ文に同じ token の列とベクトルを返し続けること。変更したら `rake`、`rake test:model`、本物の DB での `scripts/check_embeddings.rb` で確かめる
+- `lib/embedder.rb` と `lib/sentence_piece.rb` は、claude-session-saver-mcp と chiebukuro-mcp にも同じ中身がある。変える時は3つとも変える
 
 ### stats メソッドの返却キー
 
@@ -103,18 +106,9 @@ stats[:oldest_at]  # String (ISO8601)
 stats[:newest_at]  # String (ISO8601)
 ```
 
-### CLIで素早くDB確認する場合のStubEmbedder
+### CLIで素早くDB確認する場合
 
-ONNX モデルのロードを避けて stats/list だけ確認したいとき:
-
-```ruby
-require_relative 'lib/memory_store'
-class StubEmbedder
-  VECTOR_SIZE = 768                  # VECTOR_SIZE 定数が必須
-  def embed(t); [0.0] * 768; end
-end
-store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
-```
+モデルは最初に埋め込みを作る時に読む。stats や list だけなら読まない。
 
 ---
 
@@ -122,7 +116,8 @@ store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
 
 | ファイル | 責務 |
 |---|---|
-| `embedding/` | gem `ruri_embedding`: tokenizer、推論、平均、正規化、モデルの取得。ほかの repo も使う |
+| `lib/embedder.rb` | 埋め込みモデルの取得と実行、DB ごとのモデルの記録 |
+| `lib/sentence_piece.rb` | tokenizer。公式の tokenizers gem と同じ番号を返す |
 | `lib/keyword_extractor.rb` | 要約とキーワード |
 | `lib/memory_store.rb` | DB 初期化・store / search / list / delete / stats |
 | `scripts/mcp_server.rb` | MCP サーバー 3ツール定義（Store/Delete/Stats）+ 起動エントリポイント。読み取りは chiebukuro-mcp 経由 |

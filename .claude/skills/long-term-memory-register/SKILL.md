@@ -22,20 +22,24 @@ rake runtime
 ## Step 2: 埋め込みモデルを用意する
 
 ```bash
-.picoruby/bin/ruby -rbundler/setup -e 'require "ruri_embedding"; puts RuriEmbedding.new.embed("確認").size'
+rake model
 ```
 
-`768` と出れば良い。モデルが `~/.cache/informers/mochiya98/ruri-v3-310m-onnx/` に無ければ、この時に Hugging Face から取る。
+約180MB を `~/.cache/picoruby-mcp-server/models/` に取る。済んでいれば何もしない。
 
-## Step 3: 持っている記憶の vector と比べる
+## Step 3: 埋め込みモデルを切り替える
 
-`db/memory.db` がある時だけ行う。DB は読むだけ。
+以前のモデル（`ruri-v3-310m`）で作った `db/memory.db` がある時に、1回だけ行う。しなくても、以前のモデルのまま使える。
+
+先に chiebukuro-mcp を、`embedding_model` テーブルを読む版に更新する。古い版のままだと、新しいベクトルを正しく検索できない。
 
 ```bash
+cp db/memory.db db/memory.db.bak.$(date +%Y%m%d_%H%M%S)
+.picoruby/bin/ruby -rbundler/setup scripts/rebuild_embeddings.rb
 .picoruby/bin/ruby -rbundler/setup scripts/check_embeddings.rb
 ```
 
-`different: 0` なら、記憶の vector はそのまま使える。
+`different: 0` と出れば良い。
 
 ## Step 4: Claude Desktop MCP を登録
 
@@ -76,8 +80,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | scripts/start_mcp.sh
 | 症状 | 原因 | 対処 |
 |---|---|---|
 | `PicoRuby is not built` | `.picoruby` が無い | Step 1 を実施 |
-| `could not download https://huggingface.co/...` | モデルを取れない | network を確認して Step 2 を再実施 |
-| `tokenizer.json has an unsupported ...` | モデルの tokenizer の形が変わった | `embedding/lib/ruri_embedding/unigram_tokenizer.rb` が扱う形か確認 |
+| `returned HTTP ...`、`is not the expected file` | モデルを取れない | network を確認して Step 2 を再実施 |
 | ツールが Claude に出ない | 設定の JSON の誤り、または再起動していない | Step 4〜6 を確認 |
 
 ### DB の状態確認（モデルのロードなし）
@@ -85,11 +88,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | scripts/start_mcp.sh
 ```bash
 .picoruby/bin/ruby -rbundler/setup -e "
 require_relative 'lib/memory_store'
-class StubEmbedder
-  VECTOR_SIZE = 768
-  def embed(t); [0.0] * 768; end
-end
-store = MemoryStore.new('db/memory.db', embedder: StubEmbedder.new)
+store = MemoryStore.new('db/memory.db')
 puts store.stats.inspect
 store.close
 "

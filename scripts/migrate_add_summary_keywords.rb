@@ -5,7 +5,7 @@ require "sqlite3"
 require "sqlite_vec"
 require "json"
 require "keyword_extractor"
-require "ruri_embedding"
+require "embedder"
 
 DB_PATH = File.expand_path("../../db/memory.db", __FILE__).freeze
 
@@ -32,7 +32,7 @@ end
 total = db.execute("SELECT COUNT(*) as c FROM memories").first["c"]
 puts "Processing #{total} records..."
 
-embedder  = RuriEmbedding.new
+embedder  = Embedder.new(Embedder.model_of(db, "memories_vec") || Embedder::DEFAULT)
 processed = 0
 offset    = 0
 batch_size = 100
