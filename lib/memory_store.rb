@@ -27,8 +27,6 @@ class MemoryStore
   end
 
   def store(content:, source:, project: nil, tags: nil)
-    # PicoRuby の Digest は String でない物も受け取る。
-    raise TypeError, "no implicit conversion of #{content.inspect} into String" unless content.is_a?(String)
     content_hash = Digest::SHA256.hexdigest(content)
 
     existing = find_by_hash(content_hash)

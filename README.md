@@ -226,7 +226,6 @@ rake           # 入力が変わっていれば用意し直し、静的検査の
 
 - `.picoruby/bin/bundle` は `PATH` の `ruby` で動く。PicoRuby の gem を入れる時は `.picoruby/bin/ruby .picoruby/bin/bundle` と呼ぶ。
 - `$stdin.gets` が待つ間は SIGTERM と SIGINT を処理しないので、server は両方を `SYSTEM_DEFAULT` にする。
-- `Digest::SHA256.hexdigest(nil)` が例外にならない。
 - `HOME` が無いと起動しない。
 
 ---
